@@ -584,7 +584,7 @@ void main() {
                     if (curW) {
                         const text = display(curW.core, upper);
                         const isKey = words.indexOf(curW) === key || words.length === 1;
-                        const big = fit(a, text, 'display', 900, W * (poster ? 0.62 : 0.84), isKey ? 330 : 270, 60);
+                        const big = fit(a, text, 'display', 900, W * (poster ? 0.5 : 0.84), isKey ? 330 : 270, 60);
                         const x = poster ? W * 0.08 : W / 2;
                         const y = poster ? H * 0.66 : H * 0.6;
                         const colKey = isKey ? 'pink' : PALS[(cur + f.entry.index) % 2 === 0 ? 0 : 2];
