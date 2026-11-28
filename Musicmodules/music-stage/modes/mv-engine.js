@@ -1,0 +1,581 @@
+/*
+ * 映画（mv）舞台的渲染核心：一张 HDR 画布 + 后期（泛光、色散、暗角、颗粒、闪白、淡出）。
+ *
+ * 每一帧只由歌曲时间 t 决定（分镜和镜头里不用 Math.random / Date.now），
+ * 所以暂停、拖动进度、重进舞台看到的都是同一帧；以后要导出视频也走这条路。
+ *
+ * 坐标：分镜按「逻辑像素」排版，高固定 1080，宽 = 1080 × 窗口宽高比。
+ * 画布实际像素 = 逻辑像素 × scale，排版代码不用管。
+ *
+ * 颜色：HDR 画布里是线性色，超过 ~0.8 的部分会泛光。Canvas2D 图层是 sRGB，
+ * 合成时解码成线性，可以乘 gain 让它发光。
+ */
+(function (global) {
+    'use strict';
+
+    const LOGICAL_H = 1080;
+
+    /* ───────────── 小工具（确定性） ───────────── */
+
+    const clamp = (v, a = 0, b = 1) => (v < a ? a : v > b ? b : v);
+    const lerp = (a, b, k) => a + (b - a) * k;
+    const smooth = (a, b, x) => { const k = clamp((x - a) / (b - a)); return k * k * (3 - 2 * k); };
+    const ease = Object.freeze({
+        linear: k => k,
+        outCubic: k => 1 - Math.pow(1 - k, 3),
+        inCubic: k => k * k * k,
+        inOutCubic: k => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2),
+        outExpo: k => (k >= 1 ? 1 : 1 - Math.pow(2, -10 * k)),
+        inOutSine: k => -(Math.cos(Math.PI * k) - 1) / 2,
+        outBack: (k, s = 1.6) => 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2)
+    });
+    // 0→1 走过 [a, b]，带缓动
+    const prog = (x, a, b, fn = ease.outCubic) => fn(clamp((x - a) / Math.max(1e-6, b - a)));
+    const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+    const hashStr = (str) => {
+        let h = 2166136261;
+        const s = String(str ?? '');
+        for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+        return h >>> 0;
+    };
+    const rng = (seed) => {
+        let a = (typeof seed === 'number' ? seed : hashStr(seed)) >>> 0;
+        return () => {
+            a = (a + 0x6D2B79F5) >>> 0;
+            let t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    };
+    // 逐帧抖动（颗粒、闪烁）按 24 格/秒取整，暂停时画面不跳
+    const frameIdx = t => Math.floor(t * 24 + 1e-6);
+    const srgbToLinear = c => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
+    const hexRgb = (hex) => {
+        const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+        if (!m) return [1, 1, 1];
+        const n = parseInt(m[1], 16);
+        return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+    };
+    const linear = hex => hexRgb(hex).map(srgbToLinear);
+
+    /* ───────────── 调色板（全片统一） ───────────── */
+
+    const PALETTE = Object.freeze({
+        ink: '#07080d',        // 夜底
+        night: '#0d1020',      // 深蓝夜
+        bone: '#efe8dc',       // 骨白（主文字）
+        paper: '#f2ece0',      // 纸
+        cyan: '#41e2ff',       // Nova 的青
+        pink: '#ff5a9b',       // 信号粉
+        gold: '#ffc46b',       // 暖金
+        amber: '#ff8a3c',
+        violet: '#6c5cff',
+        dim: '#8a8fa3'
+    });
+    const rgba = (key, a = 1) => {
+        const [r, g, b] = hexRgb(PALETTE[key] || key);
+        return `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${a})`;
+    };
+
+    /* ───────────── 字体 ───────────── */
+
+    const FONTS = Object.freeze({
+        sans: '"Noto Sans SC Variable","Noto Sans CJK SC","Source Han Sans SC","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif',
+        // 窄体 HUD 字：Windows 自带 Bahnschrift（DIN 风格，可调宽度）
+        narrow: '"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow","Noto Sans SC Variable",sans-serif',
+        mono: '"Cascadia Mono","JetBrains Mono","Consolas","SF Mono","Menlo","DejaVu Sans Mono",monospace',
+        serif: '"Georgia","Times New Roman","Noto Serif CJK SC","Songti SC","SimSun",serif',
+        kai: '"KaiTi","STKaiti","Kaiti SC","AR PL UKai CN","Noto Serif CJK SC",serif'
+    });
+    const font = (family, px, weight = 400, style = '') => `${style ? `${style} ` : ''}${weight} ${Math.max(1, px).toFixed(1)}px ${FONTS[family] || family}`;
+
+    const graphemeSeg = (() => { try { return new Intl.Segmenter('zh', { granularity: 'grapheme' }); } catch (_) { return null; } })();
+    const wordSeg = (() => { try { return new Intl.Segmenter('zh', { granularity: 'word' }); } catch (_) { return null; } })();
+    const graphemes = s => (graphemeSeg ? [...graphemeSeg.segment(String(s))].map(x => x.segment) : Array.from(String(s)));
+    const isLatin = s => /[A-Za-z]/.test(s) && !/[぀-ヿ㐀-鿿가-힯]/.test(s);
+    const readable = s => /[\p{L}\p{N}]/u.test(String(s ?? ''));
+
+    /*
+     * 一句歌词拆成「词」，每个词有开始/结束时间（秒）。
+     * 有逐词时间就用；只有逐字（行内均分）时，按分词把字并回词。
+     */
+    const wordCache = new WeakMap();
+    const wordsOf = (line) => {
+        if (!line) return [];
+        const hit = wordCache.get(line);
+        if (hit) return hit;
+        const text = String(line.fullText || '');
+        const raw = Array.isArray(line.resolvedWords) && line.resolvedWords.length ? line.resolvedWords : [];
+        const gs = graphemes(text);
+        let out = [];
+        const perGrapheme = raw.length === gs.length && raw.every(w => graphemes(w.text).length <= 1);
+        if (raw.length && !perGrapheme) {
+            out = raw.map(w => ({ text: String(w.text), start: w.startTime, end: w.endTime }));
+        } else {
+            const times = raw.length === gs.length ? raw : null;
+            const dur = Math.max(0.4, (line.endTime || line.startTime + 3) - line.startTime);
+            const at = (i) => (times ? times[Math.min(i, times.length - 1)].startTime : line.startTime + dur * i / Math.max(1, gs.length));
+            const endAt = (i) => (times ? times[Math.min(i, times.length - 1)].endTime : line.startTime + dur * (i + 1) / Math.max(1, gs.length));
+            const pieces = wordSeg ? [...wordSeg.segment(text)] : gs.map((g, i) => ({ segment: g, index: i }));
+            // 把字符下标换成字素下标
+            const gStart = [];
+            let o = 0;
+            gs.forEach((g) => { gStart.push(o); o += g.length; });
+            const gAt = (ci) => { let k = 0; while (k + 1 < gStart.length && gStart[k + 1] <= ci) k += 1; return k; };
+            for (const p of pieces) {
+                const g0 = gAt(p.index);
+                const g1 = gAt(p.index + p.segment.length - 1);
+                out.push({ text: p.segment, start: at(g0), end: endAt(g1) });
+            }
+        }
+        // 空格并到前一个词后面，保证拼回去就是原句
+        const merged = [];
+        for (const w of out) {
+            if (!w.text.trim() && merged.length) merged[merged.length - 1].text += w.text;
+            else merged.push({ ...w });
+        }
+        const frozen = Object.freeze(merged.map(w => Object.freeze({ ...w, core: w.text.trim(), space: /\s$/.test(w.text) })));
+        wordCache.set(line, frozen);
+        return frozen;
+    };
+
+    /* ───────────── WebGL 部分 ───────────── */
+
+    const VERT = `
+varying vec2 vUv;
+void main() {
+    vUv = position.xy * 0.5 + 0.5;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+}`;
+
+    const GLSL_COMMON = `
+precision highp float;
+varying vec2 vUv;
+uniform vec2 uRes;      // 实际像素
+uniform float uScale;   // 实际像素 / 逻辑像素
+float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float vnoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    float a = hash12(i), b = hash12(i + vec2(1.0, 0.0)), c = hash12(i + vec2(0.0, 1.0)), d = hash12(i + vec2(1.0, 1.0));
+    vec2 u = f * f * (3.0 - 2.0 * f);
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
+// 逻辑像素坐标（左上为原点，y 向下）
+vec2 fragPx() { return vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uScale; }
+float pxLine(float d, float w) { float aa = 0.75 / uScale; return 1.0 - smoothstep(w * 0.5 - aa, w * 0.5 + aa, abs(d)); }
+`;
+
+    const createEngine = (canvas, THREE) => {
+        const T = THREE;
+        const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: true, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: false });
+        renderer.debug.checkShaderErrors = Boolean(global.__mvDebug);
+        renderer.outputColorSpace = T.LinearSRGBColorSpace;
+        renderer.toneMapping = T.NoToneMapping;
+        renderer.autoClear = false;
+        renderer.setPixelRatio(1);
+
+        const tri = new T.BufferGeometry();
+        tri.setAttribute('position', new T.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
+        const ortho = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+        const disposables = new Set([tri]);
+
+        const size = { w: 1, h: 1, W: LOGICAL_H * 16 / 9, H: LOGICAL_H, scale: 1 };
+        const shared = { uRes: { value: new T.Vector2(1, 1) }, uScale: { value: 1 } };
+
+        // 全屏着色器：frag 里写 void main()，可以用 GLSL_COMMON 的函数
+        class Pass {
+            constructor(frag, uniforms = {}, blend = 'none') {
+                const u = { ...uniforms, uRes: shared.uRes, uScale: shared.uScale };
+                const opts = { vertexShader: VERT, fragmentShader: GLSL_COMMON + frag, uniforms: u, depthTest: false, depthWrite: false };
+                if (blend === 'normal') Object.assign(opts, { transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.OneFactor, blendDstAlpha: T.OneMinusSrcAlphaFactor });
+                if (blend === 'add') Object.assign(opts, { transparent: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor });
+                this.mat = new T.ShaderMaterial(opts);
+                this.u = u;
+                this.mesh = new T.Mesh(tri, this.mat);
+                this.mesh.frustumCulled = false;
+                this.scene = new T.Scene();
+                this.scene.add(this.mesh);
+                disposables.add(this.mat);
+            }
+            set(values) {
+                for (const k in values) {
+                    const slot = this.u[k];
+                    if (!slot) continue;
+                    const v = values[k];
+                    if (Array.isArray(v) && slot.value && slot.value.fromArray) slot.value.fromArray(v);
+                    else slot.value = v;
+                }
+                return this;
+            }
+            render(target) {
+                renderer.setRenderTarget(target || null);
+                renderer.render(this.scene, ortho);
+            }
+        }
+
+        const makeRT = (w, h, opts = {}) => {
+            const rt = new T.WebGLRenderTarget(Math.max(1, w), Math.max(1, h), {
+                type: T.HalfFloatType, format: T.RGBAFormat, depthBuffer: Boolean(opts.depth), stencilBuffer: false,
+                minFilter: T.LinearFilter, magFilter: T.LinearFilter, generateMipmaps: false
+            });
+            disposables.add(rt);
+            return rt;
+        };
+
+        /* Canvas2D 图层：逻辑坐标作画，上传成纹理 */
+        class Layer {
+            constructor() {
+                this.canvas = document.createElement('canvas');
+                this.ctx = this.canvas.getContext('2d');
+                this.tex = new T.CanvasTexture(this.canvas);
+                this.tex.colorSpace = T.SRGBColorSpace;
+                this.tex.premultiplyAlpha = true;
+                this.tex.generateMipmaps = false;
+                this.tex.minFilter = T.LinearFilter;
+                this.tex.magFilter = T.LinearFilter;
+                disposables.add(this.tex);
+            }
+            fit() {
+                const w = size.w, h = size.h;
+                if (this.canvas.width !== w || this.canvas.height !== h) { this.canvas.width = w; this.canvas.height = h; this.tex.dispose(); }
+            }
+            clear() {
+                const c = this.ctx;
+                c.setTransform(1, 0, 0, 1, 0, 0);
+                c.globalAlpha = 1;
+                c.globalCompositeOperation = 'source-over';
+                c.filter = 'none';
+                c.clearRect(0, 0, this.canvas.width, this.canvas.height);
+                c.setTransform(size.scale, 0, 0, size.scale, 0, 0);
+                c.textBaseline = 'alphabetic';
+                c.textAlign = 'left';
+                return c;
+            }
+            upload() { this.tex.needsUpdate = true; return this.tex; }
+        }
+        const layers = [new Layer(), new Layer()];
+
+        const compSrc = `
+uniform sampler2D tSrc; uniform float uOpacity; uniform float uGain; uniform vec3 uTint;
+void main() { vec4 c = texture2D(tSrc, vUv); gl_FragColor = vec4(c.rgb * uTint * uGain, c.a) * uOpacity; }`;
+        const compNormal = new Pass(compSrc, { tSrc: { value: null }, uOpacity: { value: 1 }, uGain: { value: 1 }, uTint: { value: new T.Vector3(1, 1, 1) } }, 'normal');
+        const compAdd = new Pass(compSrc, { tSrc: { value: null }, uOpacity: { value: 1 }, uGain: { value: 1 }, uTint: { value: new T.Vector3(1, 1, 1) } }, 'add');
+        const comp = (tex, target, { mode = 'normal', opacity = 1, gain = 1, tint = [1, 1, 1] } = {}) => {
+            const p = mode === 'add' ? compAdd : compNormal;
+            p.set({ tSrc: tex, uOpacity: opacity, uGain: gain, uTint: tint }).render(target);
+        };
+
+        const clearPass = new Pass('uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.0); }', { uColor: { value: new T.Vector3() } });
+        const clear = (target, rgb) => clearPass.set({ uColor: rgb }).render(target);
+
+        /* 泛光：亮部 → 半分辨率起五级双重 Kawase 下采样 → 逐级上采样叠回 */
+        const bright = new Pass(`
+uniform sampler2D tSrc; uniform float uThreshold; uniform float uKnee;
+void main() {
+    vec3 c = texture2D(tSrc, vUv).rgb;
+    float l = max(c.r, max(c.g, c.b));
+    float soft = clamp(l - uThreshold + uKnee, 0.0, 2.0 * uKnee);
+    soft = soft * soft / (4.0 * uKnee + 1e-4);
+    float w = max(soft, l - uThreshold) / max(l, 1e-4);
+    gl_FragColor = vec4(min(c * w, vec3(24.0)), 1.0);
+}`, { tSrc: { value: null }, uThreshold: { value: 0.8 }, uKnee: { value: 0.5 } });
+        const down = new Pass(`
+uniform sampler2D tSrc; uniform vec2 uTexel;
+void main() {
+    vec2 h = uTexel * 0.5;
+    vec3 s = texture2D(tSrc, vUv).rgb * 4.0;
+    s += texture2D(tSrc, vUv - h).rgb + texture2D(tSrc, vUv + h).rgb;
+    s += texture2D(tSrc, vUv + vec2(h.x, -h.y)).rgb + texture2D(tSrc, vUv - vec2(h.x, -h.y)).rgb;
+    gl_FragColor = vec4(s / 8.0, 1.0);
+}`, { tSrc: { value: null }, uTexel: { value: new T.Vector2() } });
+        const up = new Pass(`
+uniform sampler2D tSrc; uniform sampler2D tBase; uniform vec2 uTexel; uniform float uMix;
+void main() {
+    vec2 h = uTexel * 0.5;
+    vec3 s = texture2D(tSrc, vUv + vec2(-h.x * 2.0, 0.0)).rgb;
+    s += texture2D(tSrc, vUv + vec2(-h.x, h.y)).rgb * 2.0;
+    s += texture2D(tSrc, vUv + vec2(0.0, h.y * 2.0)).rgb;
+    s += texture2D(tSrc, vUv + vec2(h.x, h.y)).rgb * 2.0;
+    s += texture2D(tSrc, vUv + vec2(h.x * 2.0, 0.0)).rgb;
+    s += texture2D(tSrc, vUv + vec2(h.x, -h.y)).rgb * 2.0;
+    s += texture2D(tSrc, vUv + vec2(0.0, -h.y * 2.0)).rgb;
+    s += texture2D(tSrc, vUv + vec2(-h.x, -h.y)).rgb * 2.0;
+    gl_FragColor = vec4(texture2D(tBase, vUv).rgb + s / 12.0 * uMix, 1.0);
+}`, { tSrc: { value: null }, tBase: { value: null }, uTexel: { value: new T.Vector2() }, uMix: { value: 1 } });
+
+        const finalPass = new Pass(`
+uniform sampler2D tScene; uniform sampler2D tBloom;
+uniform float uBloom, uHalation, uExposure, uCA, uVignette, uGrain, uFlash, uFade, uFrame, uLift;
+uniform vec3 uFlashColor; uniform vec2 uShake;
+vec3 shoulder(vec3 c) { vec3 k = vec3(0.78); vec3 o = max(c - k, 0.0); return min(c, k) + (1.0 - k) * o / (o + (1.0 - k)); }
+void main() {
+    vec2 uv = vUv + uShake;
+    vec2 d = uv - 0.5;
+    vec3 col;
+    if (uCA > 0.001) {
+        vec2 o = d * uCA * 0.01;
+        col = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b);
+    } else col = texture2D(tScene, uv).rgb;
+    vec3 bl = texture2D(tBloom, uv).rgb;
+    col += bl * uBloom;
+    col += bl * vec3(1.0, 0.32, 0.22) * uHalation;
+    col *= uExposure;
+    col = shoulder(col);
+    float vig = smoothstep(0.95, 0.25, length(d * vec2(1.0, 0.85)) * 1.15);
+    col *= mix(1.0, vig, uVignette);
+    col = mix(col, uFlashColor, clamp(uFlash, 0.0, 1.0));
+    col *= 1.0 - clamp(uFade, 0.0, 1.0);
+    col = col + uLift * (1.0 - col);
+    col = pow(max(col, 0.0), vec3(1.0 / 2.2));
+    vec2 gp = floor(gl_FragCoord.xy / max(1.0, uScale * 0.9));
+    float g = hash12(gp + vec2(uFrame * 7.13, uFrame * 3.7)) - 0.5;
+    float lum = dot(col, vec3(0.3, 0.6, 0.1));
+    col += g * uGrain * 0.09 * (0.35 + 0.65 * (1.0 - abs(lum - 0.45) * 1.6));
+    col += (hash12(gl_FragCoord.xy + uFrame) - 0.5) / 255.0;
+    gl_FragColor = vec4(col, 1.0);
+}`, {
+            tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0.6 }, uHalation: { value: 0.15 }, uExposure: { value: 1 },
+            uCA: { value: 0 }, uVignette: { value: 0.5 }, uGrain: { value: 0.35 }, uFlash: { value: 0 }, uFade: { value: 0 }, uFrame: { value: 0 },
+            uLift: { value: 0 }, uFlashColor: { value: new T.Vector3(1, 1, 1) }, uShake: { value: new T.Vector2() }
+        });
+
+        let hdr = null;
+        let bloomRTs = [];
+        let upRTs = [];
+        const LEVELS = 5;
+
+        const resize = (w, h, logicalW, logicalH) => {
+            w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
+            size.w = w; size.h = h;
+            size.H = LOGICAL_H;
+            size.W = LOGICAL_H * (logicalW || w) / Math.max(1, logicalH || h);
+            size.scale = h / LOGICAL_H;
+            shared.uRes.value.set(w, h);
+            shared.uScale.value = size.scale;
+            renderer.setSize(w, h, false);
+            if (hdr) hdr.setSize(w, h); else hdr = makeRT(w, h, { depth: true });
+            let bw = Math.max(2, w >> 1), bh = Math.max(2, h >> 1);
+            for (let i = 0; i < LEVELS; i += 1) {
+                if (bloomRTs[i]) bloomRTs[i].setSize(bw, bh); else bloomRTs[i] = makeRT(bw, bh);
+                if (upRTs[i]) upRTs[i].setSize(bw, bh); else upRTs[i] = makeRT(bw, bh);
+                bw = Math.max(2, bw >> 1); bh = Math.max(2, bh >> 1);
+            }
+            layers.forEach(l => l.fit());
+        };
+
+        const DEFAULT_POST = Object.freeze({ bloom: 0.55, halation: 0.12, exposure: 1, ca: 0.15, vignette: 0.55, grain: 0.35, flash: 0, fade: 0, threshold: 0.78, knee: 0.45, lift: 0, flashColor: [1, 1, 1], shake: 0 });
+        const present = (post, t) => {
+            const p = { ...DEFAULT_POST, ...(post || {}) };
+            if (p.bloom > 0.001 || p.halation > 0.001) {
+                bright.set({ tSrc: hdr.texture, uThreshold: p.threshold, uKnee: p.knee }).render(bloomRTs[0]);
+                for (let i = 1; i < LEVELS; i += 1) {
+                    const src = bloomRTs[i - 1];
+                    down.set({ tSrc: src.texture, uTexel: [1 / src.width, 1 / src.height] }).render(bloomRTs[i]);
+                }
+                // 最底层直接当上采样起点
+                let src = bloomRTs[LEVELS - 1];
+                for (let i = LEVELS - 2; i >= 0; i -= 1) {
+                    up.set({ tSrc: src.texture, tBase: bloomRTs[i].texture, uTexel: [1 / src.width, 1 / src.height], uMix: 1 }).render(upRTs[i]);
+                    src = upRTs[i];
+                }
+            }
+            finalPass.set({
+                tScene: hdr.texture, tBloom: upRTs[0].texture, uBloom: p.bloom, uHalation: p.halation, uExposure: p.exposure,
+                uCA: p.ca, uVignette: p.vignette, uGrain: p.grain, uFlash: p.flash, uFade: p.fade, uFrame: frameIdx(t || 0) % 997,
+                uLift: p.lift, uFlashColor: p.flashColor,
+                // 震动：逻辑像素，方向按帧号取，暂停时不抖
+                uShake: p.shake > 0.01 ? [(hash(frameIdx(t || 0)) - 0.5) * 2 * p.shake / size.W, (hash(frameIdx(t || 0) + 0.5) - 0.5) * 2 * p.shake / size.H] : [0, 0]
+            }).render(null);
+        };
+
+        /* 图片：加载一次，给 Canvas2D 用（img）也给着色器用（tex） */
+        const images = new Map();
+        const image = (url) => {
+            if (images.has(url)) return images.get(url);
+            const rec = { url, img: null, ready: false, failed: false, tex: null, derived: new Map() };
+            const img = new Image();
+            img.decoding = 'async';
+            img.onload = () => { rec.img = img; rec.ready = true; rec.onReady?.(); };
+            img.onerror = () => { rec.failed = true; };
+            img.src = url;
+            images.set(url, rec);
+            return rec;
+        };
+        // 由原图算出来的派生图（线稿、剪影），按 key 缓存
+        const derive = (rec, key, fn) => {
+            if (!rec?.ready) return null;
+            if (rec.derived.has(key)) return rec.derived.get(key);
+            let out = null;
+            try { out = fn(rec.img); } catch (error) { console.error('[mv] derive', key, error); }
+            rec.derived.set(key, out);
+            return out;
+        };
+
+        const render3d = (scene, camera, target, clearColor = null) => {
+            renderer.setRenderTarget(target);
+            if (clearColor) { renderer.setClearColor(new T.Color(clearColor[0], clearColor[1], clearColor[2]), 1); renderer.clear(true, true, false); }
+            else renderer.clear(false, true, false);
+            renderer.render(scene, camera);
+        };
+
+        const dispose = () => {
+            disposables.forEach((d) => { try { d.dispose(); } catch (_) { /* 已释放 */ } });
+            disposables.clear();
+            images.clear();
+            renderer.dispose();
+        };
+
+        return {
+            T, renderer, size, layers,
+            get hdr() { return hdr; },
+            Pass, makeRT, comp, clear, present, resize, image, derive, render3d, dispose,
+            track: d => { disposables.add(d); return d; }
+        };
+    };
+
+    /* ───────────── 由图生成：霓虹线稿、剪影 ───────────── */
+
+    // 取图的一块（crop: [x0, y0, x1, y1] 按 0..1），缩到高 h，算出边缘：轮廓（透明度）+ 内部线（亮度）
+    const lineArt = (img, { crop = [0, 0, 1, 1], height = 900, inner = 1 } = {}) => {
+        const sx = crop[0] * img.width, sy = crop[1] * img.height;
+        const sw = (crop[2] - crop[0]) * img.width, sh = (crop[3] - crop[1]) * img.height;
+        const h = Math.round(height), w = Math.round(h * sw / sh);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        const src = g.getImageData(0, 0, w, h).data;
+        const lum = new Float32Array(w * h);
+        const alpha = new Float32Array(w * h);
+        for (let i = 0, j = 0; i < lum.length; i += 1, j += 4) {
+            alpha[i] = src[j + 3] / 255;
+            lum[i] = (0.3 * src[j] + 0.59 * src[j + 1] + 0.11 * src[j + 2]) / 255 * alpha[i] + (1 - alpha[i]);
+        }
+        const out = g.createImageData(w, h);
+        const d = out.data;
+        const at = (a, x, y) => a[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+        for (let y = 0; y < h; y += 1) {
+            for (let x = 0; x < w; x += 1) {
+                const sob = (a) => {
+                    const gx = -at(a, x - 1, y - 1) - 2 * at(a, x - 1, y) - at(a, x - 1, y + 1) + at(a, x + 1, y - 1) + 2 * at(a, x + 1, y) + at(a, x + 1, y + 1);
+                    const gy = -at(a, x - 1, y - 1) - 2 * at(a, x, y - 1) - at(a, x + 1, y - 1) + at(a, x - 1, y + 1) + 2 * at(a, x, y + 1) + at(a, x + 1, y + 1);
+                    return Math.sqrt(gx * gx + gy * gy);
+                };
+                const edgeA = Math.min(1, sob(alpha) * 0.9);
+                const a0 = alpha[y * w + x];
+                // 内部线：深色线条（亮度梯度大且本身偏暗），只在不透明处
+                const edgeL = Math.min(1, Math.max(0, sob(lum) * 1.6 - 0.25)) * a0 * inner;
+                const v = Math.max(edgeA, edgeL * 0.85);
+                const k = (y * w + x) * 4;
+                d[k] = 255; d[k + 1] = 255; d[k + 2] = 255;
+                d[k + 3] = Math.round(Math.min(1, v) * 255);
+            }
+        }
+        g.putImageData(out, 0, 0);
+        return { canvas: c, w, h };
+    };
+
+    // 纯色剪影（保留透明度）
+    const silhouette = (img, colour = '#000', { crop = [0, 0, 1, 1], height = 900 } = {}) => {
+        const sx = crop[0] * img.width, sy = crop[1] * img.height;
+        const sw = (crop[2] - crop[0]) * img.width, sh = (crop[3] - crop[1]) * img.height;
+        const h = Math.round(height), w = Math.round(h * sw / sh);
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        const g = c.getContext('2d');
+        g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        g.globalCompositeOperation = 'source-in';
+        g.fillStyle = colour;
+        g.fillRect(0, 0, w, h);
+        return { canvas: c, w, h };
+    };
+
+    // 给白色线稿上色（渐变），返回新画布
+    const tintCanvas = (srcCanvas, stops, angle = Math.PI / 2) => {
+        const c = document.createElement('canvas');
+        c.width = srcCanvas.width; c.height = srcCanvas.height;
+        const g = c.getContext('2d');
+        g.drawImage(srcCanvas, 0, 0);
+        g.globalCompositeOperation = 'source-in';
+        const L = Math.max(c.width, c.height);
+        const cx = c.width / 2, cy = c.height / 2;
+        const grad = g.createLinearGradient(cx - Math.cos(angle) * L / 2, cy - Math.sin(angle) * L / 2, cx + Math.cos(angle) * L / 2, cy + Math.sin(angle) * L / 2);
+        stops.forEach(([o, col]) => grad.addColorStop(o, col));
+        g.fillStyle = grad;
+        g.fillRect(0, 0, c.width, c.height);
+        return c;
+    };
+
+    /* ───────────── HUD 小件（Canvas2D，逻辑像素） ───────────── */
+
+    const timecode = (t) => {
+        const s = Math.max(0, t);
+        const m = Math.floor(s / 60), sec = Math.floor(s % 60), fr = Math.floor((s % 1) * 24);
+        return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}:${String(fr).padStart(2, '0')}`;
+    };
+    const hud = Object.freeze({
+        cropMarks(c, W, H, { inset = 36, len = 18, colour = rgba('bone', 0.45), width = 1 } = {}) {
+            c.save(); c.strokeStyle = colour; c.lineWidth = width; c.beginPath();
+            [[inset, inset, 1, 1], [W - inset, inset, -1, 1], [inset, H - inset, 1, -1], [W - inset, H - inset, -1, -1]].forEach(([x, y, dx, dy]) => {
+                c.moveTo(x, y + dy * len); c.lineTo(x, y); c.lineTo(x + dx * len, y);
+            });
+            c.stroke(); c.restore();
+        },
+        cross(c, x, y, r = 6, colour = rgba('bone', 0.5)) {
+            c.save(); c.strokeStyle = colour; c.lineWidth = 1; c.beginPath();
+            c.moveTo(x - r, y); c.lineTo(x + r, y); c.moveTo(x, y - r); c.lineTo(x, y + r); c.stroke(); c.restore();
+        },
+        label(c, text, x, y, { size = 13, colour = rgba('bone', 0.6), family = 'mono', weight = 400, align = 'left', track = 0.08 } = {}) {
+            c.save(); c.font = font(family, size, weight); c.fillStyle = colour; c.textAlign = align;
+            if ('letterSpacing' in c) c.letterSpacing = `${size * track}px`;
+            c.fillText(text, x, y); c.restore();
+        },
+        rule(c, x0, y, x1, colour = rgba('bone', 0.25), width = 1) {
+            c.save(); c.strokeStyle = colour; c.lineWidth = width; c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke(); c.restore();
+        },
+        ticks(c, x0, y, x1, n, h = 6, colour = rgba('bone', 0.3)) {
+            c.save(); c.strokeStyle = colour; c.lineWidth = 1; c.beginPath();
+            for (let i = 0; i <= n; i += 1) { const x = x0 + (x1 - x0) * i / n; c.moveTo(x, y); c.lineTo(x, y - (i % 5 === 0 ? h * 1.8 : h)); }
+            c.stroke(); c.restore();
+        },
+        barcode(c, x, y, w, h, seed, colour = rgba('bone', 0.55)) {
+            const r = rng(seed); c.save(); c.fillStyle = colour; let px = x;
+            while (px < x + w) { const bw = 1 + Math.floor(r() * 3); if (r() > 0.35) c.fillRect(px, y, bw, h); px += bw + 1 + Math.floor(r() * 2); }
+            c.restore();
+        },
+        timecode
+    });
+
+    /* ───────────── 文字工具 ───────────── */
+
+    // 字号自适应：让 text 宽不超过 maxW
+    const fit = (c, text, family, weight, maxW, maxSize, minSize = 12, style = '') => {
+        let px = maxSize;
+        c.font = font(family, px, weight, style);
+        const w = c.measureText(text).width;
+        if (w > maxW) px = Math.max(minSize, px * maxW / w);
+        return px;
+    };
+    // 按词断行（中文按字），返回行数组
+    const wrap = (c, text, maxW) => {
+        const tokens = wordSeg ? [...wordSeg.segment(text)].map(x => x.segment) : Array.from(text);
+        const lines = [];
+        let cur = '';
+        for (const tk of tokens) {
+            const next = cur + tk;
+            if (cur && c.measureText(next.trimEnd()).width > maxW) { lines.push(cur.trimEnd()); cur = tk.trimStart(); }
+            else cur = next;
+        }
+        if (cur.trim()) lines.push(cur.trimEnd());
+        return lines;
+    };
+
+    global.MusicStageMvEngine = Object.freeze({
+        createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
+        clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
+        graphemes, isLatin, readable, wordsOf, fit, wrap,
+        lineArt, silhouette, tintCanvas, hud, timecode
+    });
+})(window);

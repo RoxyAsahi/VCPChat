@@ -1,0 +1,223 @@
+/*
+ * 映画（mv）舞台的「导演」：读歌词时间，把整首歌剪成一串镜头。
+ *
+ *   build(lines, duration, seed, script?) → { entries, at(t) }
+ *   entries: [{ plate, start, end, kind, section, lines: [行下标], variant, flash }]
+ *
+ * 不靠人工：先按长空档切出前奏、段落、间奏、尾声；一句在全曲出现两次以上算「重复句」，
+ * 重复句占一半以上的段落当副歌。段落里每两句左右一个镜头，按段落类型从分镜库里挑，
+ * 相邻镜头不重样，同样的副歌用同一套分镜（认得出来）。只由歌词和种子决定，结果固定。
+ *
+ * script（可选，专属分镜脚本）可以逐句指定分镜：
+ *   { shots: [{ from: '第一句里的字' | 秒数, plate: 'paper', variant: 1 }] }
+ *   from 匹配到的那句开始换成指定分镜，直到下一条。没写到的部分照自动导演。
+ */
+(function (global) {
+    'use strict';
+
+    const readable = s => /[\p{L}\p{N}]/u.test(String(s ?? ''));
+    const norm = s => String(s ?? '').toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
+    const hashStr = (str) => {
+        let h = 2166136261;
+        const s = String(str ?? '');
+        for (let i = 0; i < s.length; i += 1) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+        return h >>> 0;
+    };
+
+    // 各段落能用的分镜（顺序就是轮换顺序）
+    const POOLS = Object.freeze({
+        intro: ['title'],
+        verse: ['portrait', 'paper', 'tunnel'],
+        chorus: ['kinetic', 'crystal', 'kinetic', 'crystal'],
+        bridge: ['tunnel', 'paper'],
+        interlude: ['tunnel', 'crystal'],
+        outro: ['finale']
+    });
+    const PLATES = Object.freeze(['title', 'portrait', 'kinetic', 'paper', 'crystal', 'tunnel', 'finale']);
+
+    const GAP_SECTION = 5.5;   // 两句之间空这么久就算换段
+    const GAP_INTERLUDE = 8;   // 空这么久中间插一个间奏镜头
+    const LEAD = 0.35;         // 镜头比第一句早切进来一点
+    const MAX_SHOT = 14;       // 一个镜头最长（秒），太长就拆
+
+    const sectionsOf = (lines, duration) => {
+        const idx = [];
+        lines.forEach((l, i) => { if (readable(l.fullText)) idx.push(i); });
+        if (!idx.length) return { sections: [], idx };
+        const count = new Map();
+        idx.forEach(i => { const k = norm(lines[i].fullText); count.set(k, (count.get(k) || 0) + 1); });
+        const blocks = [];
+        let cur = [idx[0]];
+        for (let n = 1; n < idx.length; n += 1) {
+            const a = lines[idx[n - 1]], b = lines[idx[n]];
+            const gap = b.startTime - Math.min(a.endTime, a.startTime + 8);
+            if (gap > GAP_SECTION) { blocks.push(cur); cur = []; }
+            cur.push(idx[n]);
+        }
+        blocks.push(cur);
+        // 太长的块按重复句的边界再切一刀（主歌直接接副歌的情况）
+        const split = [];
+        blocks.forEach((b) => {
+            if (b.length < 8) { split.push(b); return; }
+            const rep = b.map(i => (count.get(norm(lines[i].fullText)) || 0) > 1);
+            let part = [b[0]];
+            for (let k = 1; k < b.length; k += 1) {
+                if (rep[k] !== rep[k - 1] && part.length >= 3 && b.length - k >= 3) { split.push(part); part = []; }
+                part.push(b[k]);
+            }
+            split.push(part);
+        });
+        const sections = split.map((b) => {
+            const reps = b.filter(i => (count.get(norm(lines[i].fullText)) || 0) > 1).length;
+            return { lines: b, chorus: reps / b.length >= 0.5, key: b.slice(0, 2).map(i => norm(lines[i].fullText)).join('|') };
+        });
+        // 没有一段是副歌（歌词不重复）：把最长的那几段之一当副歌，至少有个高潮
+        if (!sections.some(s => s.chorus) && sections.length >= 3) {
+            const mid = sections.slice(1).reduce((best, s) => (s.lines.length > best.lines.length ? s : best), sections[1]);
+            mid.chorus = true;
+        }
+        let seenChorus = false;
+        sections.forEach((s, i) => {
+            if (s.chorus) { s.kind = 'chorus'; seenChorus = true; } else if (seenChorus && i === sections.length - 2 && sections[sections.length - 1].chorus) s.kind = 'bridge';
+            else s.kind = 'verse';
+        });
+        return { sections, idx, duration };
+    };
+
+    const build = (lines, duration, seed = '', script = null) => {
+        lines = Array.isArray(lines) ? lines : [];
+        duration = Math.max(1, Number(duration) || (lines.length ? lines[lines.length - 1].endTime + 8 : 240));
+        const { sections } = sectionsOf(lines, duration);
+        const entries = [];
+        const rot = hashStr(seed) % 4;
+        const used = new Map();
+        let last = '';
+        const pick = (kind, chorusKey) => {
+            const pool = POOLS[kind] || POOLS.verse;
+            if (kind === 'chorus' && chorusKey && used.has(`c:${chorusKey}`)) {
+                // 同一段副歌：照上次的顺序
+                const list = used.get(`c:${chorusKey}`);
+                return { list, reuse: true };
+            }
+            const n = used.get(kind) || 0;
+            used.set(kind, n + 1);
+            const list = [];
+            for (let k = 0; k < 6; k += 1) list.push(pool[(n * 2 + k + rot) % pool.length]);
+            if (kind === 'chorus' && chorusKey) used.set(`c:${chorusKey}`, list);
+            return { list, reuse: false };
+        };
+        const push = (e) => {
+            if (e.end - e.start < 0.25) return;
+            if (entries.length && entries[entries.length - 1].plate === e.plate && entries[entries.length - 1].kind === e.kind && e.plate !== 'kinetic') {
+                // 同分镜接同分镜：换个变体，看起来是换了机位
+                e.variant = (entries[entries.length - 1].variant + 1) % 3;
+            }
+            entries.push(e);
+            last = e.plate;
+        };
+
+        const firstStart = sections.length ? lines[sections[0].lines[0]].startTime : duration;
+        push({ plate: 'title', start: 0, end: Math.max(0.5, firstStart - LEAD), kind: 'intro', section: -1, lines: [], variant: 0, flash: false });
+
+        sections.forEach((s, si) => {
+            const isLast = si === sections.length - 1;
+            const kind = s.kind;
+            const sStart = Math.max(entries.length ? entries[entries.length - 1].end : 0, lines[s.lines[0]].startTime - LEAD);
+            const nextSec = sections[si + 1];
+            const lastLine = lines[s.lines[s.lines.length - 1]];
+            let sEnd = nextSec ? lines[nextSec.lines[0]].startTime - LEAD : Math.min(duration, lastLine.endTime + 1.2);
+            // 间奏：段落后空很久，插一个间奏镜头
+            const tail = Math.min(lastLine.endTime + 1.0, sEnd);
+            const interlude = nextSec && sEnd - tail > GAP_INTERLUDE;
+            if (interlude) sEnd = tail;
+            // 一个镜头 2 句（句子短就 3 句、长就 1 句），不超过 MAX_SHOT 秒
+            const groups = [];
+            let g = [];
+            s.lines.forEach((li) => {
+                const l = lines[li];
+                const span = g.length ? l.endTime - lines[g[0]].startTime : 0;
+                const per = kind === 'chorus' ? 2 : 2;
+                if (g.length >= per || span > MAX_SHOT) { groups.push(g); g = []; }
+                g.push(li);
+            });
+            if (g.length) groups.push(g);
+            let lastChorus = kind === 'chorus' && isLast;
+            const { list } = pick(kind, kind === 'chorus' ? s.key : '');
+            groups.forEach((grp, gi) => {
+                const start = gi === 0 ? sStart : lines[grp[0]].startTime - LEAD;
+                const end = gi === groups.length - 1 ? sEnd : lines[groups[gi + 1][0]].startTime - LEAD;
+                let plate = list[gi % list.length];
+                if (lastChorus && gi === groups.length - 1) plate = 'finale';
+                if (plate === last && plate !== 'kinetic') plate = list[(gi + 1) % list.length];
+                push({ plate, start, end, kind, section: si, lines: grp, variant: (gi + si) % 3, flash: gi === 0 && kind === 'chorus' });
+            });
+            if (interlude) {
+                const iStart = sEnd;
+                const iEnd = lines[nextSec.lines[0]].startTime - LEAD;
+                const ip = POOLS.interlude[(used.get('interlude') || 0) % POOLS.interlude.length];
+                used.set('interlude', (used.get('interlude') || 0) + 1);
+                push({ plate: ip === last ? POOLS.interlude[1] : ip, start: iStart, end: iEnd, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
+            }
+        });
+        const tailStart = entries.length ? entries[entries.length - 1].end : 0;
+        if (duration - tailStart > 0.5) {
+            push({ plate: last === 'finale' ? 'finale' : 'finale', start: tailStart, end: duration, kind: 'outro', section: sections.length, lines: [], variant: 1, flash: false });
+        }
+        // 相邻同为 finale 并成一段
+        for (let i = entries.length - 1; i > 0; i -= 1) {
+            if (entries[i].plate === 'finale' && entries[i - 1].plate === 'finale') {
+                entries[i - 1].end = entries[i].end;
+                entries[i - 1].lines = entries[i - 1].lines.concat(entries[i].lines);
+                entries.splice(i, 1);
+            }
+        }
+
+        applyScript(entries, lines, script);
+
+        // 首尾相接，不留缝
+        for (let i = 1; i < entries.length; i += 1) entries[i].start = entries[i - 1].end;
+        if (entries.length) { entries[0].start = 0; entries[entries.length - 1].end = Math.max(entries[entries.length - 1].end, duration); }
+        entries.forEach((e, i) => { e.index = i; Object.freeze(e.lines); Object.freeze(e); });
+
+        const at = (t) => {
+            let lo = 0, hi = entries.length - 1;
+            while (lo < hi) {
+                const mid = (lo + hi + 1) >> 1;
+                if (entries[mid].start <= t) lo = mid; else hi = mid - 1;
+            }
+            return entries[lo] || null;
+        };
+        return Object.freeze({ entries: Object.freeze(entries), at, sections });
+    };
+
+    // 专属分镜脚本：from 匹配到的那句起换成指定分镜
+    const applyScript = (entries, lines, script) => {
+        const shots = Array.isArray(script?.shots) ? script.shots : [];
+        if (!shots.length) return;
+        const timeOf = (from) => {
+            if (typeof from === 'number') return from;
+            const q = norm(from);
+            if (!q) return NaN;
+            const hit = lines.find(l => norm(l.fullText).includes(q));
+            return hit ? hit.startTime - LEAD : NaN;
+        };
+        const marks = shots.map(s => ({ ...s, t: timeOf(s.from) })).filter(s => Number.isFinite(s.t) && PLATES.includes(s.plate)).sort((a, b) => a.t - b.t);
+        marks.forEach((m) => {
+            const i = entries.findIndex(e => e.start <= m.t + 1e-3 && e.end > m.t + 1e-3);
+            if (i < 0) return;
+            const e = entries[i];
+            if (Math.abs(e.start - m.t) < 0.6) {
+                e.plate = m.plate;
+                if (Number.isFinite(m.variant)) e.variant = m.variant;
+                e.scripted = true;
+            } else {
+                const tail = { ...e, start: m.t, plate: m.plate, variant: Number.isFinite(m.variant) ? m.variant : e.variant, lines: e.lines.filter(li => lines[li].startTime >= m.t), scripted: true, flash: false };
+                e.end = m.t;
+                e.lines = e.lines.filter(li => lines[li].startTime < m.t);
+                entries.splice(i + 1, 0, tail);
+            }
+        });
+    };
+
+    global.MusicStageMvDirector = Object.freeze({ build, sectionsOf, PLATES, POOLS });
+})(window);

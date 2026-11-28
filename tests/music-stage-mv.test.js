@@ -1,0 +1,129 @@
+// 映画（mv）舞台：自动导演的分段与镜头、专属分镜脚本、按词拆句；以及没有 WebGL 时能建能拆。
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'Musicmodules/music-stage/modes', f), 'utf8');
+
+const loadDirector = () => {
+    const window = {};
+    vm.runInNewContext(read('mv-director.js'), { window, Math, Map, Set, Object, Array, String, Number });
+    return window.MusicStageMvDirector;
+};
+const loadEngine = () => {
+    const window = {};
+    vm.runInNewContext(read('mv-engine.js'), { window, Math, Intl, Object, Array, String, Number, WeakMap, Map, Set });
+    return window.MusicStageMvEngine;
+};
+
+// 和 harness 的 song 一样的结构：主歌 8、副歌 4、主歌 8、副歌 4、20 秒间奏、桥段 4、副歌 4
+const song = () => {
+    const verseA = ['清晨的站台还没有人', '列车带走昨夜的梦', '我把车票折成纸船', '放进口袋慢慢地等', '窗外的风景向后退', '像谁没说完的那句话', '铁轨尽头有一片海', '海上漂着旧日的霞'];
+    const verseB = ['路过的小镇灯还亮', '有人在月台挥着手', '我假装自己没看见', '把名字写在玻璃上', '雾气散了字也散了', '只剩远山一点点蓝', '原来告别不必开口', '只要列车一直向前'];
+    const chorus = ['带我去水天相接的地方', '让星光替我照亮远方', '就算终点没有人等待', '我也要把这首歌唱完'];
+    const bridge = ['如果有一天你也路过', '请替我看看那片海', '看浪花怎样开了又落', '像我们来不及的未来'];
+    const out = [];
+    let t = 14;
+    const add = (rows, gap) => rows.forEach((text) => { out.push({ startTime: t, endTime: t + gap - 0.4, fullText: text, index: out.length }); t += gap; });
+    add(verseA, 4.2); add(chorus, 4.6); t += 4; add(verseB, 4.2); add(chorus, 4.6); t += 20; add(bridge, 4.4); add(chorus, 4.6);
+    return out;
+};
+
+test('the director covers the whole song with touching shots and finds the choruses', () => {
+    const D = loadDirector();
+    const lines = song();
+    const tl = D.build(lines, 215, '测试曲目');
+    const e = tl.entries;
+    assert.equal(e[0].start, 0);
+    assert.equal(e[e.length - 1].end, 215);
+    for (let i = 1; i < e.length; i += 1) assert.equal(e[i].start, e[i - 1].end, `gap before shot ${i}`);
+    assert.equal(e[0].plate, 'title');
+    assert.equal(e[e.length - 1].plate, 'finale');
+    assert.ok(e.every(x => D.PLATES.includes(x.plate)), 'only known plates');
+    const chorusStarts = e.filter(x => x.kind === 'chorus' && x.flash).map(x => Math.round(x.start));
+    assert.equal(JSON.stringify(chorusStarts), '[47,103,159]', 'three choruses, each opening with a flash');
+    assert.ok(e.some(x => x.kind === 'interlude'), 'the 20 s break gets its own shot');
+    // 每句都落在某个镜头里，且镜头在这句开始前就已切进来
+    lines.forEach((l) => {
+        const hit = e.find(x => x.lines.includes(l.index));
+        assert.ok(hit, `line ${l.index} has a shot`);
+        assert.ok(hit.start <= l.startTime, `line ${l.index} starts inside its shot`);
+    });
+    assert.equal(tl.at(52).plate, e.find(x => x.start <= 52 && x.end > 52).plate);
+});
+
+test('the same song always gets the same cut, and a repeated chorus reuses its plates', () => {
+    const D = loadDirector();
+    const a = D.build(song(), 215, 'x').entries.map(x => `${x.plate}@${x.start.toFixed(2)}`);
+    const b = D.build(song(), 215, 'x').entries.map(x => `${x.plate}@${x.start.toFixed(2)}`);
+    assert.equal(JSON.stringify(a), JSON.stringify(b));
+    const e = D.build(song(), 215, 'x').entries;
+    const choruses = [47, 103].map(s => e.filter(x => x.kind === 'chorus' && x.start >= s - 1 && x.start < s + 9).map(x => x.plate));
+    assert.equal(JSON.stringify(choruses[0]), JSON.stringify(choruses[1]));
+});
+
+test('a script can pin a plate from a given line onwards', () => {
+    const D = loadDirector();
+    const lines = song();
+    const tl = D.build(lines, 215, 'x', { shots: [{ from: '我把车票', plate: 'paper', variant: 2 }, { from: 160, plate: 'crystal' }, { from: '没有这句', plate: 'paper' }, { from: '列车带走', plate: 'nope' }] });
+    const at = tl.at(lines[2].startTime + 0.1);
+    assert.equal(at.plate, 'paper');
+    assert.equal(at.variant, 2);
+    assert.ok(at.scripted);
+    assert.equal(tl.at(161).plate, 'crystal');
+    for (let i = 1; i < tl.entries.length; i += 1) assert.equal(tl.entries[i].start, tl.entries[i - 1].end);
+});
+
+test('no lyrics: title, then the finale to the end', () => {
+    const D = loadDirector();
+    const e = D.build([], 180, 'x').entries;
+    assert.ok(e.length >= 1);
+    assert.equal(e[0].start, 0);
+    assert.equal(e[e.length - 1].end, 180);
+});
+
+test('lines split into words that join back to the line, with times inside the line', () => {
+    const E = loadEngine();
+    const zh = { fullText: '带我去水天相接的地方', startTime: 10, endTime: 14, resolvedWords: [] };
+    const w = E.wordsOf(zh);
+    assert.equal(w.map(x => x.text).join(''), zh.fullText);
+    assert.ok(w.length >= 3 && w.length < 10, `grouped into words (${w.length})`);
+    w.forEach((x) => { assert.ok(x.start >= 10 && x.end <= 14 + 1e-9 && x.end > x.start); });
+    const en = { fullText: 'I will follow the light', startTime: 0, endTime: 5, resolvedWords: [] };
+    const we = E.wordsOf(en);
+    assert.equal(JSON.stringify(we.map(x => x.core)), JSON.stringify(['I', 'will', 'follow', 'the', 'light']));
+    const timed = { fullText: 'ab cd', startTime: 0, endTime: 2, resolvedWords: [{ text: 'ab ', startTime: 0, endTime: 0.8 }, { text: 'cd', startTime: 1, endTime: 2 }] };
+    assert.equal(JSON.stringify(E.wordsOf(timed).map(x => [x.core, x.start])), JSON.stringify([['ab', 0], ['cd', 1]]));
+});
+
+test('without WebGL the stage says so, and builds and tears down cleanly', () => {
+    const { JSDOM } = require('jsdom');
+    const dom = new JSDOM('<!doctype html><div id="c"></div>', { pretendToBeVisual: true, runScripts: 'outside-only' });
+    const w = dom.window;
+    w.MusicStageModeUtils = {
+        makeModeBase: (id, label, container) => {
+            const root = w.document.createElement('section');
+            container.appendChild(root);
+            const disposers = [];
+            return {
+                id, label, root, config: { modes: {} }, destroyed: false,
+                scope: { add: f => disposers.push(f), listen: () => {} },
+                updateConfig() {},
+                destroy() { this.destroyed = true; disposers.forEach(f => f()); root.remove(); }
+            };
+        },
+        createStillGate: () => ({ same: () => false, invalidate() {} }),
+        withPlainLyrics: f => f,
+        loadLyricFont: () => true
+    };
+    w.MusicStageRuntime = { createAudioOnset: () => ({ update: () => ({ impact: 0 }), reset() {} }), isReducedMotion: () => false, readableText: s => /\p{L}/u.test(s) };
+    for (const f of ['mv-engine.js', 'mv-director.js', 'mv-plates.js', 'mv-plates-3d.js', 'mv-manager.js']) w.eval(read(f));
+    const container = w.document.getElementById('c');
+    const mode = w.MusicStageMvManager.create(container, { config: {} });
+    assert.equal(mode.root.querySelector('.mv-notice').hidden, false);
+    mode.updateFrame({ playbackTime: 3, isPlaying: true, lines: [], duration: 100, track: {}, audio: {} });
+    mode.destroy();
+    assert.equal(container.children.length, 0);
+});
