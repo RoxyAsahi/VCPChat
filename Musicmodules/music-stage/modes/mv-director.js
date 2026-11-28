@@ -129,7 +129,9 @@
             const n = used.get(kind) || 0;
             used.set(kind, n + 1);
             const list = [];
-            for (let k = 0; k < 6; k += 1) list.push(pool[(n * 2 + k + rot) % pool.length]);
+            // 第一段主歌固定从分镜库开头（人物出场）排起，后面的段落再按歌错开
+            const base = kind === 'verse' && n === 0 ? 0 : n * 2 + rot;
+            for (let k = 0; k < 6; k += 1) list.push(pool[(base + k) % pool.length]);
             if (kind === 'chorus' && chorusKey) used.set(`c:${chorusKey}`, list);
             return { list, reuse: false };
         };

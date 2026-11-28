@@ -230,7 +230,7 @@
                 next,
                 lines,
                 duration: frame.duration || track.duration || 0,
-                track: { title: track.title || '', artist: track.artist || '', album: track.album || '' },
+                track: { title: String(track.title || '').replace(/\.(flac|mp3|wav|m4a|ogg|opus|aac|ape|wma|alac)$/i, ''), artist: track.artist || '', album: track.album || '' },
                 audio: { power: (frame.audio?.power || 0) * k, bass: (frame.audio?.bass || 0) * k, impact: (a.impact || 0) * k, spectrum: frame.audio?.spectrum || [] },
                 W: eng.size.W,
                 H: eng.size.H
