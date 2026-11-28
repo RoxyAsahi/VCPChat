@@ -415,8 +415,24 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                 mat.uniforms.uScroll.value = t * 1.6;
                 mat.uniforms.uPulse.value = impact;
                 eng.render3d(scene, camera, out);
-                const [la] = eng.layers;
+                const [la, lb] = eng.layers;
                 const a = la.clear();
+                const b = lb.clear();
+                // 走廊尽头：粉色发光方门 + 门前一个小小的发光人影（要奔向的那个人）
+                {
+                    const vx = W * 0.5, vy = H * 0.5, pw = W * 0.045, ph = H * 0.12;
+                    const pulse = 0.75 + 0.25 * Math.sin(t * 2.4) + f.audio.impact * 0.4;
+                    b.save(); b.shadowColor = rgba('pink', 1); b.shadowBlur = 24;
+                    b.strokeStyle = rgba('pink', 0.9 * pulse); b.lineWidth = 2.5; b.strokeRect(vx - pw / 2, vy - ph / 2, pw, ph);
+                    b.restore();
+                    const g = b.createRadialGradient(vx, vy, 0, vx, vy, W * 0.08); g.addColorStop(0, rgba('pink', 0.35 * pulse)); g.addColorStop(1, rgba('pink', 0));
+                    b.fillStyle = g; b.fillRect(vx - W * 0.08, vy - W * 0.08, W * 0.16, W * 0.16);
+                    const sf = ctx.art?.standFull?.ready ? P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL) : null;
+                    if (sf?.art) {
+                        const fh = H * 0.15, fw = fh * sf.art.w / sf.art.h;
+                        P.util.neonFigure(a, b, eng, sf, vx - fw / 2, vy + ph / 2 - fh + H * 0.01, fw, fh, { fill: 0.2 });
+                    }
+                }
                 const line = f.line;
                 const k = prog(lt, 0.1, 0.7, ease.outCubic);
                 // 吊在长廊里的指示牌：青框黑底，上面一条粉色编号条，里面是这句词
@@ -458,6 +474,7 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                 }
                 P.util.plateFrame(a, f, W, H, { tag: 'TRANSIT CORRIDOR', accent: 'cyan' });
                 eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.4 });
                 return { bloom: 0.7, halation: 0.15, ca: 0.25 + impact, vignette: 0.5 };
             }
         };
