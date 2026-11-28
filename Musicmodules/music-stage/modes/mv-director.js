@@ -122,8 +122,13 @@
         const pick = (kind, chorusKey) => {
             const pool = POOLS[kind] || POOLS.verse;
             if (kind === 'chorus' && chorusKey && used.has(`c:${chorusKey}`)) {
-                // 同一段副歌：照上次的顺序
-                const list = used.get(`c:${chorusKey}`);
+                // 同一段副歌再来：开头那镜不变（认得出是副歌），后面的镜头往后错开，别三遍一模一样
+                const first = used.get(`c:${chorusKey}`);
+                const rep = (used.get(`r:${chorusKey}`) || 0) + 1;
+                used.set(`r:${chorusKey}`, rep);
+                const at0 = pool.indexOf(first[1]);
+                const list = [first[0]];
+                for (let k = 1; k < 6; k += 1) list.push(pool[(Math.max(0, at0) + rep * 2 + k - 1) % pool.length]);
                 return { list, reuse: true };
             }
             const n = used.get(kind) || 0;
@@ -186,7 +191,14 @@
                 const iEnd = lines[nextSec.lines[0]].startTime - LEAD;
                 const ip = POOLS.interlude[(used.get('interlude') || 0) % POOLS.interlude.length];
                 used.set('interlude', (used.get('interlude') || 0) + 1);
-                push({ plate: ip === last ? POOLS.interlude[1] : ip, start: iStart, end: iEnd, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
+                const ip0 = ip === last ? POOLS.interlude[1] : ip;
+                // 间奏太长就拆两镜，第二镜换个分镜
+                if (iEnd - iStart > 13 && POOLS.interlude.length > 1) {
+                    const mid = iStart + (iEnd - iStart) * 0.55;
+                    const ip1 = POOLS.interlude[(POOLS.interlude.indexOf(ip0) + 1) % POOLS.interlude.length];
+                    push({ plate: ip0, start: iStart, end: mid, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
+                    push({ plate: ip1, start: mid, end: iEnd, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
+                } else push({ plate: ip0, start: iStart, end: iEnd, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
             }
         });
         const tailStart = entries.length ? entries[entries.length - 1].end : 0;

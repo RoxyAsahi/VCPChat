@@ -234,6 +234,9 @@ void main() {
                 const b = lb.clear();
                 const x0 = W * 0.1, x1 = W * 0.9, cy = H * 0.5, amp = H * 0.2;
                 const open = prog(lt, 0, 0.8, ease.outCubic);
+                const dur = Math.max(2, f.entry.end - f.entry.start);
+                // 段尾 1.6 秒：波形收成一条白亮的横线（原版间奏结尾那样），切到下一镜
+                const collapse = prog(lt, dur - 1.6, dur - 0.5, ease.inOutSine);
                 // 框
                 a.strokeStyle = rgba('bone', 0.25); a.lineWidth = 1;
                 a.strokeRect(x0, cy - amp * 1.6, (x1 - x0), amp * 3.2);
@@ -259,12 +262,15 @@ void main() {
                         y += Math.sin(u * (6 + k * 9) * Math.PI + t * (2 + k) + k) * m / (1 + k * 0.4);
                     }
                     y = y * 0.6 + Math.sin(u * 14 + t * 1.3) * 0.04;
+                    // 没有频谱（静音或拿不到数据）时用一条缓慢呼吸的长正弦，别成一条死线
+                    if (!spec.length || f.audio.power < 0.02) y += Math.sin(u * 7 * Math.PI - t * 1.4) * 0.32 * (0.8 + 0.2 * Math.sin(t * 0.7));
+                    y *= 1 - collapse;
                     pts.push([x0 + (x1 - x0) * u * open, cy - y * amp * env]);
                 }
-                b.lineWidth = 2.5; b.strokeStyle = rgba('cyan', 0.95);
+                b.lineWidth = 2.5 + collapse * 6; b.strokeStyle = collapse > 0.5 ? `rgba(255,240,250,${0.6 + collapse * 0.4})` : rgba('cyan', 0.95);
                 b.beginPath(); pts.forEach(([x, y], i) => (i ? b.lineTo(x, y) : b.moveTo(x, y))); b.stroke();
                 // 粉色李萨如环：几圈交叉的椭圆，跟着节奏慢慢转
-                const lw = (x1 - x0) * 0.11, lh = amp * 0.55;
+                const lw = (x1 - x0) * 0.11 * (1 - collapse), lh = amp * 0.55 * (1 - collapse);
                 b.strokeStyle = rgba('pink', 0.85); b.lineWidth = 1.8;
                 b.beginPath();
                 for (let i = 0; i <= 420; i += 1) {
@@ -281,12 +287,17 @@ void main() {
                 hud.label(a, `CH1: NOVA (PINK)  ·  CH2: VOICE (CYAN)  ·  10ms/DIV  ·  ${(40 + f.audio.power * 20).toFixed(0)}mV`, x0, cy - amp * 1.6 - 14, { size: 10, colour: rgba('cyan', 0.75) });
                 hud.label(a, `${f.entry.kind === 'interlude' ? 'INTERLUDE' : String(f.entry.kind).toUpperCase()}  ·  ${hud.timecode(t)}  ·  F 9.9Hz`, x1, cy - amp * 1.6 - 14, { size: 10, align: 'right', colour: rgba('bone', 0.5) });
                 // 框内底部一行衬线斜体引文
-                const line = f.line;
+                let line = f.line;
+                // 间奏里没有正在唱的句子：引上一句唱过的词，像回声
+                let echo = false;
+                if (!line) { for (const l of (f.lines || [])) if (l.startTime < t) line = l; echo = !!line; }
+                const nextL = (f.lines || []).find(l => l.startTime > t);
+                if (nextL && !f.line) hud.label(a, `NEXT SIGNAL IN ${(nextL.startTime - t).toFixed(1)}s`, x1, cy + amp * 1.6 + 30, { size: 10, align: 'right', colour: rgba('pink', 0.8) });
                 a.textAlign = 'center';
                 const q = line ? `“${line.fullText}”` : `“${f.track.title || ''}”`;
                 const size = fit(a, q, 'serif', 400, (x1 - x0) * 0.8, 24, 14, 'italic');
                 a.font = font('serif', size, 400, 'italic');
-                a.fillStyle = rgba('bone', 0.75 * (line ? prog(t, line.startTime - 0.3, line.startTime + 0.3) : 0.8));
+                a.fillStyle = rgba('bone', (echo ? 0.6 : 0.75) * (line && !echo ? prog(t, line.startTime - 0.3, line.startTime + 0.3) : 1) * (1 - collapse));
                 a.fillText(q, W / 2, cy + amp * 1.6 - 22);
                 P.util.plateFrame(a, f, W, H, { tag: 'HARMONIC OSCILLOSCOPE', accent: 'pink' });
                 a.textAlign = 'left';

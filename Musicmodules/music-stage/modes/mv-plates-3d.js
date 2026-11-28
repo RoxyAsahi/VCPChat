@@ -297,7 +297,8 @@ void main() {
                     };
                     gs.forEach((g, gi) => {
                         const wd = a.measureText(g).width * scale;
-                        const th = -t * 0.22 + (acc + wd / 2) / rr + Math.PI * 0.5;
+                        // 角度往回走：洞前那半圈从左往右读
+                        const th = t * 0.22 - (acc + wd / 2) / rr + Math.PI * 0.5;
                         acc += wd;
                         if (!g.trim()) return;
                         const ex = Math.cos(th) * rr, ey = Math.sin(th) * rr * sq;

@@ -54,14 +54,15 @@ test('the director covers the whole song with touching shots and finds the choru
     assert.equal(tl.at(52).plate, e.find(x => x.start <= 52 && x.end > 52).plate);
 });
 
-test('the same song always gets the same cut, and a repeated chorus reuses its plates', () => {
+test('the same song always gets the same cut, and a repeated chorus opens the same way but is not a copy', () => {
     const D = loadDirector();
     const a = D.build(song(), 215, 'x').entries.map(x => `${x.plate}@${x.start.toFixed(2)}`);
     const b = D.build(song(), 215, 'x').entries.map(x => `${x.plate}@${x.start.toFixed(2)}`);
     assert.equal(JSON.stringify(a), JSON.stringify(b));
     const e = D.build(song(), 215, 'x').entries;
     const choruses = [47, 103].map(s => e.filter(x => x.kind === 'chorus' && x.start >= s - 1 && x.start < s + 9).map(x => x.plate));
-    assert.equal(JSON.stringify(choruses[0]), JSON.stringify(choruses[1]));
+    assert.equal(choruses[0][0], choruses[1][0]);
+    assert.notEqual(JSON.stringify(choruses[0]), JSON.stringify(choruses[1]));
 });
 
 test('every cut has a transition, and only the last chorus gets the big drop', () => {
