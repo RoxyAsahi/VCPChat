@@ -522,7 +522,7 @@ void main() {
                 // 左上：小字 + 空心巨字（唱到的字填上颜色）
                 if (line) {
                     const { upper, pre, big } = labelAndWord(line);
-                    const x = W * 0.035, y0 = H * 0.17;
+                    const x = W * 0.035, y0 = H * 0.25;
                     a.save(); a.globalAlpha = k;
                     a.font = font('mono', 12, 700); a.fillStyle = rgba(soar ? 'pink' : 'bone', 0.8);
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);

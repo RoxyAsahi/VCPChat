@@ -128,8 +128,8 @@ void main() {
                         a.restore();
                     });
                 }
-                hud.label(a, 'INTERSTELLAR ROUTE  //  STARLIGHT SIGNAL LOCKED', W * 0.035, H * 0.09, { size: 9, colour: rgba('pink', 0.7) });
-                hud.label(a, 'TARGET: LONELY ROADS  ·  CLOUD DECK 4.2 AU', W * 0.035, H * 0.09 + 14, { size: 9, colour: rgba('bone', 0.4) });
+                hud.label(a, 'INTERSTELLAR ROUTE  //  STARLIGHT SIGNAL LOCKED', W * 0.965, H * 0.09, { size: 9, align: 'right', colour: rgba('pink', 0.7) });
+                hud.label(a, 'TARGET: LONELY ROADS  ·  CLOUD DECK 4.2 AU', W * 0.965, H * 0.09 + 14, { size: 9, align: 'right', colour: rgba('bone', 0.4) });
                 P.util.plateFrame(a, f, W, H, { tag: 'STARLIGHT // CLOUD DECK', accent: 'pink' });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.5 });

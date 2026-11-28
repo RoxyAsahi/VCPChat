@@ -164,7 +164,7 @@ void main() {
                 a.restore();
                 // 左侧小字栏
                 ['STAR-01', 'CRYSTALLINE', 'STAR-02', 'SMILE LOCK', 'STAR-03', 'WORLD: ON'].forEach((s, i) => {
-                    hud.label(a, s, W * 0.035, H * 0.2 + i * 14 + (i >> 1) * 8, { size: 9, colour: rgba(i % 2 ? 'bone' : 'pink', i % 2 ? 0.45 : 0.8) });
+                    hud.label(a, s, W * 0.035, H * 0.27 + i * 14 + (i >> 1) * 8, { size: 9, colour: rgba(i % 2 ? 'bone' : 'pink', i % 2 ? 0.45 : 0.8) });
                 });
                 // 歌词：两排粗黑体，上排骨白实心、下排粉色描边→填色
                 const line = f.line;
@@ -697,8 +697,8 @@ void main() {
                     }
                     a.restore();
                 }
-                hud.label(a, 'TOPOLOGY: MÖBIUS BAND (1 SURFACE, 1 BOUNDARY)', W * 0.035, H * 0.2, { size: 9, colour: rgba('bone', 0.45) });
-                hud.label(a, 'CAUSAL EQUATION: PAST = FUTURE  //  NOVA (PINK) & VOYAGER (CYAN) ON ONE SURFACE', W * 0.035, H * 0.2 + 14, { size: 9, colour: rgba('cyan', 0.6) });
+                hud.label(a, 'TOPOLOGY: MÖBIUS BAND (1 SURFACE, 1 BOUNDARY)', W * 0.035, H * 0.27, { size: 9, colour: rgba('bone', 0.45) });
+                hud.label(a, 'CAUSAL EQUATION: PAST = FUTURE  //  NOVA (PINK) & VOYAGER (CYAN) ON ONE SURFACE', W * 0.035, H * 0.27 + 14, { size: 9, colour: rgba('cyan', 0.6) });
                 P.util.plateFrame(a, f, W, H, { tag: 'MÖBIUS CAUSAL LOOP', accent: 'pink' });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.5 });
