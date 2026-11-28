@@ -64,6 +64,19 @@ test('the same song always gets the same cut, and a repeated chorus reuses its p
     assert.equal(JSON.stringify(choruses[0]), JSON.stringify(choruses[1]));
 });
 
+test('every cut has a transition, and only the last chorus gets the big drop', () => {
+    const D = loadDirector();
+    const e = D.build(song(), 215, 'x').entries;
+    assert.ok(e.every(x => D.CUT_TYPES.includes(x.cut)), 'known cut types');
+    assert.equal(e[0].cut, 'none');
+    const drops = e.filter(x => x.cut === 'drop');
+    assert.equal(drops.length, 1);
+    assert.equal(Math.round(drops[0].start), 159);
+    assert.equal(JSON.stringify(e.filter(x => x.cut === 'flash').map(x => Math.round(x.start))), '[47,103]');
+    const kinds = new Set(e.map(x => x.cut));
+    assert.ok(kinds.size >= 5, `several transition families (${[...kinds]})`);
+});
+
 test('a script can pin a plate from a given line onwards', () => {
     const D = loadDirector();
     const lines = song();
@@ -119,7 +132,7 @@ test('without WebGL the stage says so, and builds and tears down cleanly', () =>
         loadLyricFont: () => true
     };
     w.MusicStageRuntime = { createAudioOnset: () => ({ update: () => ({ impact: 0 }), reset() {} }), isReducedMotion: () => false, readableText: s => /\p{L}/u.test(s) };
-    for (const f of ['mv-engine.js', 'mv-director.js', 'mv-plates.js', 'mv-plates-3d.js', 'mv-manager.js']) w.eval(read(f));
+    for (const f of ['mv-engine.js', 'mv-director.js', 'mv-plates.js', 'mv-plates-3d.js', 'mv-plates-extra.js', 'mv-manager.js']) w.eval(read(f));
     const container = w.document.getElementById('c');
     const mode = w.MusicStageMvManager.create(container, { config: {} });
     assert.equal(mode.root.querySelector('.mv-notice').hidden, false);

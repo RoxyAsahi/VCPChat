@@ -2,14 +2,14 @@
  * 映画（mv）舞台的「导演」：读歌词时间，把整首歌剪成一串镜头。
  *
  *   build(lines, duration, seed, script?) → { entries, at(t) }
- *   entries: [{ plate, start, end, kind, section, lines: [行下标], variant, flash }]
+ *   entries: [{ plate, start, end, kind, section, lines: [行下标], variant, flash, cut }]
  *
  * 不靠人工：先按长空档切出前奏、段落、间奏、尾声；一句在全曲出现两次以上算「重复句」，
  * 重复句占一半以上的段落当副歌。段落里每两句左右一个镜头，按段落类型从分镜库里挑，
  * 相邻镜头不重样，同样的副歌用同一套分镜（认得出来）。只由歌词和种子决定，结果固定。
  *
  * script（可选，专属分镜脚本）可以逐句指定分镜：
- *   { shots: [{ from: '第一句里的字' | 秒数, plate: 'paper', variant: 1 }] }
+ *   { shots: [{ from: '第一句里的字' | 秒数, plate: 'paper', variant: 1, cut: 'glitch' }] }
  *   from 匹配到的那句开始换成指定分镜，直到下一条。没写到的部分照自动导演。
  */
 (function (global) {
@@ -27,13 +27,25 @@
     // 各段落能用的分镜（顺序就是轮换顺序）
     const POOLS = Object.freeze({
         intro: ['title'],
-        verse: ['portrait', 'paper', 'tunnel'],
-        chorus: ['kinetic', 'crystal', 'kinetic', 'crystal'],
-        bridge: ['tunnel', 'paper'],
-        interlude: ['tunnel', 'crystal'],
+        verse: ['portrait', 'paper', 'cards', 'tunnel'],
+        chorus: ['kinetic', 'poster', 'kinetic', 'crystal'],
+        bridge: ['cards', 'paper', 'poster'],
+        interlude: ['scope', 'tunnel'],
         outro: ['finale']
     });
-    const PLATES = Object.freeze(['title', 'portrait', 'kinetic', 'paper', 'crystal', 'tunnel', 'finale']);
+    const PLATES = Object.freeze(['title', 'portrait', 'kinetic', 'paper', 'crystal', 'tunnel', 'finale', 'cards', 'scope', 'poster']);
+
+    // 切镜的「材质」：段内切换按段落类型轮换，换段用遮幅/甩镜，副歌开头闪白，
+    // 最后一段副歌开头是全片唯一的「收缩 → 爆亮」
+    const CUTS = Object.freeze({
+        chorus: ['invert', 'hard', 'glitch', 'hard', 'whip', 'hard'],
+        verse: ['soft', 'hard', 'whip', 'hard'],
+        bridge: ['soft', 'hard'],
+        interlude: ['soft'],
+        outro: ['soft'],
+        intro: ['hard']
+    });
+    const CUT_TYPES = Object.freeze(['none', 'hard', 'soft', 'whip', 'glitch', 'invert', 'bars', 'flash', 'drop']);
 
     const GAP_SECTION = 5.5;   // 两句之间空这么久就算换段
     const GAP_INTERLUDE = 8;   // 空这么久中间插一个间奏镜头
@@ -136,7 +148,8 @@
             s.lines.forEach((li) => {
                 const l = lines[li];
                 const span = g.length ? l.endTime - lines[g[0]].startTime : 0;
-                const per = kind === 'chorus' ? 2 : 2;
+                // 副歌换得勤：短句一句一个镜头
+                const per = kind === 'chorus' && l.endTime - l.startTime < 5 ? 1 : 2;
                 if (g.length >= per || span > MAX_SHOT) { groups.push(g); g = []; }
                 g.push(li);
             });
@@ -173,6 +186,7 @@
         }
 
         applyScript(entries, lines, script);
+        assignCuts(entries, sections, rot);
 
         // 首尾相接，不留缝
         for (let i = 1; i < entries.length; i += 1) entries[i].start = entries[i - 1].end;
@@ -188,6 +202,27 @@
             return entries[lo] || null;
         };
         return Object.freeze({ entries: Object.freeze(entries), at, sections });
+    };
+
+    const assignCuts = (entries, sections, rot) => {
+        let lastChorus = -1;
+        sections.forEach((s, i) => { if (s.kind === 'chorus') lastChorus = i; });
+        let sectionCuts = 0;
+        entries.forEach((e, i) => {
+            if (e.cut && CUT_TYPES.includes(e.cut)) return;
+            if (i === 0) { e.cut = 'none'; return; }
+            const prev = entries[i - 1];
+            const first = e.section !== prev.section || e.kind !== prev.kind;
+            if (e.plate === 'finale') e.cut = 'soft';
+            else if (e.flash) e.cut = e.section === lastChorus && sections.length > 2 ? 'drop' : 'flash';
+            else if (first) {
+                e.cut = e.kind === 'interlude' || e.kind === 'outro' ? 'soft' : (sectionCuts % 2 === 0 ? 'bars' : 'whip');
+                sectionCuts += 1;
+            } else {
+                const pool = CUTS[e.kind] || CUTS.verse;
+                e.cut = pool[(i + rot) % pool.length];
+            }
+        });
     };
 
     // 专属分镜脚本：from 匹配到的那句起换成指定分镜
@@ -209,9 +244,10 @@
             if (Math.abs(e.start - m.t) < 0.6) {
                 e.plate = m.plate;
                 if (Number.isFinite(m.variant)) e.variant = m.variant;
+                if (m.cut) e.cut = m.cut;
                 e.scripted = true;
             } else {
-                const tail = { ...e, start: m.t, plate: m.plate, variant: Number.isFinite(m.variant) ? m.variant : e.variant, lines: e.lines.filter(li => lines[li].startTime >= m.t), scripted: true, flash: false };
+                const tail = { ...e, start: m.t, cut: m.cut, plate: m.plate, variant: Number.isFinite(m.variant) ? m.variant : e.variant, lines: e.lines.filter(li => lines[li].startTime >= m.t), scripted: true, flash: false };
                 e.end = m.t;
                 e.lines = e.lines.filter(li => lines[li].startTime < m.t);
                 entries.splice(i + 1, 0, tail);
@@ -219,5 +255,5 @@
         });
     };
 
-    global.MusicStageMvDirector = Object.freeze({ build, sectionsOf, PLATES, POOLS });
+    global.MusicStageMvDirector = Object.freeze({ build, sectionsOf, PLATES, POOLS, CUT_TYPES });
 })(window);

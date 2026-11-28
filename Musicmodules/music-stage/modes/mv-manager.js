@@ -16,7 +16,7 @@
     const E = global.MusicStageMvEngine;
     const D = global.MusicStageMvDirector;
     const P = global.MusicStageMvPlates;
-    const { clamp, prog } = E;
+    const { clamp, prog, ease } = E;
 
     const FPS = Object.freeze({ 'energy-saving': 24, standard: 30, ultimate: 60 });
     const PIXELS = Object.freeze({ 'energy-saving': 1.0e6, standard: 2.1e6, ultimate: 3.7e6 });
@@ -40,6 +40,51 @@
         }
     });
 
+    /*
+     * 切镜材质（只由时间决定）：
+     *   hard 硬切+色散两帧；soft 失焦拉回；whip 一帧黑+甩动+失焦；glitch 横切错位；
+     *   invert 两帧反相冲击；bars 上一镜遮幅合拢、这一镜打开；flash 闪白；
+     *   drop 上一镜收缩变暗+遮幅，这一镜爆亮（全片只一次）
+     */
+    const F = 1 / 24;
+    const cutFx = (out, entry, next, k, t) => {
+        const add = (key, v) => { out[key] = (out[key] ?? (key === 'bloom' ? 0.55 : 0.15)) + v; };
+        const fall = (a, b) => 1 - prog(k, a, b);
+        switch (entry.cut) {
+            case 'hard': add('ca', fall(0, 2 * F) * 2.4); out.soft = Math.max(out.soft || 0, fall(0, 2 * F) * 0.8); break;
+            case 'soft': out.soft = Math.max(out.soft || 0, fall(0, 0.32) ** 2 * 1.6); out.exposure = (out.exposure ?? 1) * (1 + fall(0, 0.32) * 0.25); break;
+            case 'whip':
+                if (k < F) out.fade = 1;
+                out.soft = Math.max(out.soft || 0, fall(F, 0.2) * 1.2);
+                out.shake = Math.max(out.shake || 0, fall(F, 0.22) * 26);
+                add('ca', fall(F, 0.2) * 1.6);
+                break;
+            case 'glitch': out.glitch = Math.max(out.glitch || 0, k < 3 * F ? 1 : fall(3 * F, 0.3) * 0.5); break;
+            case 'invert': out.invert = k < 2 * F ? 1 : 0; add('ca', fall(0, 0.15) * 1.6); break;
+            case 'bars': out.bars = Math.max(out.bars || 0, (1 - ease.outCubic(prog(k, 0, 0.4))) * 0.42); break;
+            case 'flash': out.flash = Math.max(out.flash || 0, fall(0, 0.35) * 0.75); break;
+            case 'drop': {
+                const d = fall(0, 1.2);
+                out.flash = Math.max(out.flash || 0, fall(0, 0.5) * 0.9);
+                out.exposure = (out.exposure ?? 1) * (1 + d * d * 1.6);
+                add('bloom', d * 1.4);
+                out.shake = Math.max(out.shake || 0, fall(0, 0.5) * 14);
+                break;
+            }
+            default: break;
+        }
+        // 下一镜要遮幅/收缩：这一镜的末尾先合拢
+        if (next && (next.cut === 'bars' || next.cut === 'drop')) {
+            const left = next.start - t;
+            const span = next.cut === 'drop' ? 0.9 : 0.3;
+            if (left < span && left >= 0) {
+                const c = ease.inCubic(1 - left / span);
+                out.bars = Math.max(out.bars || 0, c * (next.cut === 'drop' ? 0.62 : 0.42));
+                if (next.cut === 'drop') { out.fade = Math.max(out.fade || 0, c * 0.55); out.soft = Math.max(out.soft || 0, c * 0.6); }
+            }
+        }
+    };
+
     const createManager = (container, services) => {
         const mode = Utils.makeModeBase('mv', '映画', container, services);
         const canvas = document.createElement('canvas');
@@ -61,7 +106,17 @@
         const onset = Runtime.createAudioOnset();
         const plates = new Map();
         const art = { maid: null, chibi: null };
-        const ctx = { eng, art };
+        // Q 版表情图按需加载
+        const CHIBI = expr => `../assets/deskpet/nova/chibi/portrait.${expr}.png`;
+        const ctx = {
+            eng, art,
+            chibi: (expr) => {
+                if (!eng || !art.chibi) return null;
+                const rec = eng.image(CHIBI(expr));
+                if (!rec.onReady) rec.onReady = redraw;
+                return rec.failed ? art.chibi : rec;
+            }
+        };
         let paused = false;
         let latestFrame = null;
         let lastDraw = -Infinity;
@@ -138,7 +193,10 @@
             if (!line && shot.length) line = shot[0];
             const display = s.showTranslation ? line : (line && { ...line, translation: '' });
             let prev = null;
+            const prevLines = [];
+            const first = shot[0];
             if (line) for (let i = line.index - 1; i >= 0; i -= 1) if (readableLine(lines[i])) { prev = lines[i]; break; }
+            if (first) for (let i = first.index - 1; i >= 0 && prevLines.length < 4; i -= 1) if (readableLine(lines[i])) prevLines.push(lines[i]);
             let next = null;
             for (let i = Math.max(0, frame.currentLineIndex + 1); i < lines.length; i += 1) if (readableLine(lines[i]) && lines[i].startTime > t) { next = lines[i]; break; }
             const a = onset.update(frame);
@@ -152,11 +210,12 @@
                 shot: s.showTranslation ? shot : shot.map(l => ({ ...l, translation: '' })),
                 line: display,
                 prev,
+                prevLines: s.showTranslation ? prevLines : prevLines.map(l => ({ ...l, translation: '' })),
                 next,
                 lines,
                 duration: frame.duration || track.duration || 0,
                 track: { title: track.title || '', artist: track.artist || '', album: track.album || '' },
-                audio: { power: (frame.audio?.power || 0) * k, bass: (frame.audio?.bass || 0) * k, impact: (a.impact || 0) * k },
+                audio: { power: (frame.audio?.power || 0) * k, bass: (frame.audio?.bass || 0) * k, impact: (a.impact || 0) * k, spectrum: frame.audio?.spectrum || [] },
                 W: eng.size.W,
                 H: eng.size.H
             };
@@ -178,15 +237,9 @@
                 if (stats.errors < 5) console.error('[mv] render', entry.plate, error);
                 eng.clear(eng.hdr, [0.01, 0.01, 0.02]);
             }
-            // 切镜：前 0.18 秒色散冲一下；副歌第一镜闪白
-            const k = f.lt;
             const out = { ...post };
-            if (!s.reducedMotion) {
-                out.ca = (out.ca ?? 0.15) + (1 - prog(k, 0, 0.18)) * 2.2 * (entry.index > 0 ? 1 : 0);
-                if (entry.flash) out.flash = Math.max(out.flash || 0, (1 - prog(k, 0, 0.35)) * 0.75);
-            } else {
-                out.shake = 0;
-            }
+            if (!s.reducedMotion) cutFx(out, entry, tl.entries[entry.index + 1], f.lt, frame.playbackTime);
+            else out.shake = 0;
             out.bloom = (out.bloom ?? 0.55) * s.bloom;
             out.halation = (out.halation ?? 0.12) * s.bloom;
             out.grain = (out.grain ?? 0.35) * s.grain;
@@ -234,7 +287,7 @@
         mode.getDebugSnapshot = () => ({
             initialized: Boolean(eng), ready: !eng || stats.draws > 0, draws: stats.draws, plate: stats.plate,
             entries: stats.entries, errors: stats.errors, buffer: eng ? `${eng.size.w}x${eng.size.h}` : '',
-            timeline: timeline ? timeline.entries.map(e => [e.plate, +e.start.toFixed(2), +e.end.toFixed(2), e.kind]) : []
+            timeline: timeline ? timeline.entries.map(e => [e.plate, +e.start.toFixed(2), +e.end.toFixed(2), e.kind, e.cut]) : []
         });
 
         if (eng) {

@@ -309,15 +309,36 @@ void main() {
 uniform sampler2D tScene; uniform sampler2D tBloom;
 uniform float uBloom, uHalation, uExposure, uCA, uVignette, uGrain, uFlash, uFade, uFrame, uLift;
 uniform vec3 uFlashColor; uniform vec2 uShake;
+uniform float uGlitch, uBars, uInvert, uSoft, uSeed;
 vec3 shoulder(vec3 c) { vec3 k = vec3(0.78); vec3 o = max(c - k, 0.0); return min(c, k) + (1.0 - k) * o / (o + (1.0 - k)); }
 void main() {
     vec2 uv = vUv + uShake;
+    // 切镜材质：故障横切（按条带错位）
+    float ca = uCA;
+    if (uGlitch > 0.001) {
+        float band = floor(uv.y * 18.0 + uSeed * 7.0);
+        float r = hash12(vec2(band, uSeed));
+        float on = step(0.5, r);
+        uv.x += (hash12(vec2(band * 1.7, uSeed + 3.0)) - 0.5) * 0.16 * uGlitch * on;
+        ca += uGlitch * on * 3.0;
+    }
     vec2 d = uv - 0.5;
     vec3 col;
-    if (uCA > 0.001) {
-        vec2 o = d * uCA * 0.01;
+    if (ca > 0.001) {
+        vec2 o = d * ca * 0.01;
         col = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b);
     } else col = texture2D(tScene, uv).rgb;
+    // 失焦进：一圈 8 个采样
+    if (uSoft > 0.001) {
+        vec2 rr = vec2(uSoft * 0.014 * uRes.y / uRes.x, uSoft * 0.014);
+        vec3 acc = col;
+        for (int i = 0; i < 8; i++) {
+            float a = float(i) * 0.785398;
+            acc += texture2D(tScene, uv + vec2(cos(a), sin(a)) * rr).rgb;
+            acc += texture2D(tScene, uv + vec2(cos(a + 0.39), sin(a + 0.39)) * rr * 0.5).rgb;
+        }
+        col = acc / 17.0;
+    }
     vec3 bl = texture2D(tBloom, uv).rgb;
     col += bl * uBloom;
     col += bl * vec3(1.0, 0.32, 0.22) * uHalation;
@@ -329,6 +350,10 @@ void main() {
     col *= 1.0 - clamp(uFade, 0.0, 1.0);
     col = col + uLift * (1.0 - col);
     col = pow(max(col, 0.0), vec3(1.0 / 2.2));
+    // 冲击帧：反相；遮幅：上下黑边合拢
+    col = mix(col, 1.0 - col, clamp(uInvert, 0.0, 1.0));
+    float bar = clamp(uBars, 0.0, 1.0) * 0.5;
+    col *= step(bar, vUv.y) * step(vUv.y, 1.0 - bar);
     vec2 gp = floor(gl_FragCoord.xy / max(1.0, uScale * 0.9));
     float g = hash12(gp + vec2(uFrame * 7.13, uFrame * 3.7)) - 0.5;
     float lum = dot(col, vec3(0.3, 0.6, 0.1));
@@ -338,7 +363,8 @@ void main() {
 }`, {
             tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0.6 }, uHalation: { value: 0.15 }, uExposure: { value: 1 },
             uCA: { value: 0 }, uVignette: { value: 0.5 }, uGrain: { value: 0.35 }, uFlash: { value: 0 }, uFade: { value: 0 }, uFrame: { value: 0 },
-            uLift: { value: 0 }, uFlashColor: { value: new T.Vector3(1, 1, 1) }, uShake: { value: new T.Vector2() }
+            uLift: { value: 0 }, uFlashColor: { value: new T.Vector3(1, 1, 1) }, uShake: { value: new T.Vector2() },
+            uGlitch: { value: 0 }, uBars: { value: 0 }, uInvert: { value: 0 }, uSoft: { value: 0 }, uSeed: { value: 0 }
         });
 
         let hdr = null;
@@ -365,7 +391,7 @@ void main() {
             layers.forEach(l => l.fit());
         };
 
-        const DEFAULT_POST = Object.freeze({ bloom: 0.55, halation: 0.12, exposure: 1, ca: 0.15, vignette: 0.55, grain: 0.35, flash: 0, fade: 0, threshold: 0.78, knee: 0.45, lift: 0, flashColor: [1, 1, 1], shake: 0 });
+        const DEFAULT_POST = Object.freeze({ bloom: 0.55, halation: 0.12, exposure: 1, ca: 0.15, vignette: 0.55, grain: 0.35, flash: 0, fade: 0, threshold: 0.78, knee: 0.45, lift: 0, flashColor: [1, 1, 1], shake: 0, glitch: 0, bars: 0, invert: 0, soft: 0 });
         const present = (post, t) => {
             const p = { ...DEFAULT_POST, ...(post || {}) };
             if (p.bloom > 0.001 || p.halation > 0.001) {
@@ -385,6 +411,7 @@ void main() {
                 tScene: hdr.texture, tBloom: upRTs[0].texture, uBloom: p.bloom, uHalation: p.halation, uExposure: p.exposure,
                 uCA: p.ca, uVignette: p.vignette, uGrain: p.grain, uFlash: p.flash, uFade: p.fade, uFrame: frameIdx(t || 0) % 997,
                 uLift: p.lift, uFlashColor: p.flashColor,
+                uGlitch: p.glitch, uBars: p.bars, uInvert: p.invert, uSoft: p.soft, uSeed: frameIdx(t || 0) % 61,
                 // 震动：逻辑像素，方向按帧号取，暂停时不抖
                 uShake: p.shake > 0.01 ? [(hash(frameIdx(t || 0)) - 0.5) * 2 * p.shake / size.W, (hash(frameIdx(t || 0) + 0.5) - 0.5) * 2 * p.shake / size.H] : [0, 0]
             }).render(null);

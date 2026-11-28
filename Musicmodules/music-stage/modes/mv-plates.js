@@ -320,6 +320,74 @@ void main() {
 
     /* ───────────── 逐词大字 kinetic ───────────── */
 
+    /* ───────────── 逐字大字（借镜：逐字错开入场、空心预告、挤压回弹） ───────────── */
+
+    const F24 = 1 / 24;
+    // 助词、语气词、假名：小一号，让实字更突出
+    const PARTICLE = /^[的了吗呢啊吧着过地得之呀哦嘛啦哟\p{Script=Hiragana}ー、，。！？!?,.\s]$/u;
+    const glyphs = (a, glow, text, w, t, { x, y, big, align, colour }) => {
+        const gs = E.graphemes(text);
+        const sizes = gs.map(g => big * (PARTICLE.test(g) ? 0.72 : 1));
+        const widths = gs.map((g, i) => { a.font = font('sans', sizes[i], 900); return a.measureText(g).width; });
+        const total = widths.reduce((m, v) => m + v, 0);
+        let px = align === 'center' ? x - total / 2 : x;
+        // 每个字错开 2.5 帧，整词错开不超过词长的一半
+        const step = Math.min(2.5 * F24, Math.max(0.02, (w.end - w.start) * 0.5 / Math.max(1, gs.length)));
+        gs.forEach((g, i) => {
+            const t0 = w.start - 0.06 + i * step;
+            const pre = prog(t, t0 - 3 * F24, t0, ease.linear);
+            const k = clamp((t - t0) / 0.28);
+            const cx = px + widths[i] / 2;
+            px += widths[i];
+            if (pre <= 0) return;
+            a.save();
+            a.translate(cx, y);
+            a.font = font('sans', sizes[i], 900);
+            a.textAlign = 'center';
+            if (k <= 0) {
+                // 空心预告：先出描边
+                a.globalAlpha = pre * 0.55;
+                a.strokeStyle = rgba(colour, 1);
+                a.lineWidth = 2;
+                a.strokeText(g, 0, 0);
+                a.restore();
+                return;
+            }
+            // 挤压回弹：先拉长落下，砸扁，再回正
+            const sy = 1 + 0.28 * Math.exp(-k * 7) * Math.cos(k * 15);
+            const sx = 1 / Math.sqrt(sy);
+            const drop = (1 - ease.outExpo(clamp(k * 3))) * -sizes[i] * 0.25;
+            a.translate(0, drop);
+            a.scale(sx, sy);
+            a.fillStyle = rgba(colour, 1);
+            a.fillText(g, 0, 0);
+            a.restore();
+            if (glow) {
+                glow.save(); glow.translate(cx, y + drop); glow.scale(sx, sy);
+                glow.font = font('sans', sizes[i], 900); glow.textAlign = 'center';
+                glow.globalAlpha = 0.35 + 0.4 * (1 - clamp(k * 2));
+                glow.fillStyle = rgba('pink', 1);
+                glow.fillText(g, 0, 0);
+                glow.restore();
+            }
+        });
+    };
+
+    const ghostWord = (a, line, f, W, H) => {
+        const words = wordsOf(line).filter(w => w.core);
+        const ki = keyWord(line);
+        const w = words[Math.max(0, Math.min(words.length - 1, ki))] || words[0];
+        if (!w) return;
+        const text = display(w.core, isLatin(line.fullText));
+        a.save();
+        a.font = font('sans', H * 0.78, 900);
+        a.textAlign = 'left';
+        a.globalAlpha = 0.055 * lineIn(f, line);
+        a.fillStyle = rgba('bone', 1);
+        a.fillText(text, -W * 0.06 - f.lt * 14, H * 0.86);
+        a.restore();
+    };
+
     register('kinetic', (ctx) => {
         const { eng } = ctx;
         const bg = new eng.Pass(`
@@ -355,6 +423,8 @@ void main() {
                 const a = la.clear();
                 const b = lb.clear();
                 const poster = f.entry.variant === 1;
+                // 底层巨字：这句的重词，出血到画外，透明度很低，慢慢漂
+                if (line && words.length) ghostWord(a, line, f, W, H);
                 if (line && words.length) {
                     const key = keyWord(line);
                     const upper = isLatin(line.fullText);
@@ -363,33 +433,10 @@ void main() {
                         const text = display(curW.core, upper);
                         const isKey = words.indexOf(curW) === key || words.length === 1;
                         const big = fit(a, text, 'sans', 900, W * (poster ? 0.62 : 0.84), isKey ? 330 : 270, 60);
-                        const sc = 1 + (1 - slam) * 0.35;
                         const x = poster ? W * 0.08 : W / 2;
                         const y = poster ? H * 0.66 : H * 0.6;
                         const colKey = isKey ? 'pink' : PALS[(cur + f.entry.index) % 2 === 0 ? 0 : 2];
-                        a.save();
-                        a.translate(x, y);
-                        a.scale(sc, sc);
-                        a.font = font('sans', big, 900);
-                        a.textAlign = poster ? 'left' : 'center';
-                        // 残影
-                        if (slam < 1) {
-                            a.globalAlpha = (1 - slam) * 0.35;
-                            a.fillStyle = rgba(colKey, 1);
-                            a.fillText(text, 0, (1 - slam) * 40);
-                        }
-                        a.globalAlpha = Math.min(1, slam * 1.6);
-                        a.fillStyle = rgba(colKey, 1);
-                        a.fillText(text, 0, 0);
-                        a.restore();
-                        if (isKey) {
-                            b.save(); b.translate(x, y); b.scale(sc, sc);
-                            b.font = font('sans', big, 900); b.textAlign = poster ? 'left' : 'center';
-                            b.globalAlpha = 0.35 + 0.4 * (1 - slam);
-                            b.fillStyle = rgba('pink', 1);
-                            b.fillText(text, 0, 0);
-                            b.restore();
-                        }
+                        glyphs(a, isKey ? b : null, text, curW, t, { x, y, big, align: poster ? 'left' : 'center', colour: colKey });
                         // 之前的词：堆在上面，小
                         let yy = y - big * 0.95;
                         for (let i = cur - 1, n = 0; i >= 0 && n < 4; i -= 1, n += 1) {
@@ -489,9 +536,36 @@ void main() {
                 a.fillRect(m, m + 48, sw - m * 2, 2);
                 a.fillRect(m, m + 54, sw - m * 2, 0.8);
                 // 栏位
-                const fields = f.shot.length ? f.shot : [];
+                // 前面已经写好的两行也在纸上（墨色淡一点），这一镜的句子接着往下写
+                const earlier = (f.prevLines || []).slice(0, Math.max(0, 4 - f.shot.length)).reverse();
+                const fields = earlier.concat(f.shot);
                 const top = m + 110;
-                const rowH = Math.min(150, (sh - top - 150) / Math.max(2, fields.length));
+                const rowH = Math.min(132, (sh - top - 170) / Math.max(3, fields.length));
+                // 左边红色页边线、装订孔
+                a.fillStyle = 'rgba(200,40,80,0.35)';
+                a.fillRect(m - 18, m + 70, 1.2, sh - m * 2 - 90);
+                a.fillStyle = 'rgba(42,26,18,0.55)';
+                for (let i = 0; i < 3; i += 1) { a.beginPath(); a.arc(22, sh * (0.25 + i * 0.25), 7, 0, Math.PI * 2); a.fill(); }
+                // 右上角：航线草图（随镜头号变化的星点和虚线）
+                {
+                    const R = E.rng(f.entry.index * 7 + 3);
+                    const bx = sw - m - 260, by = m + 74, bw = 240, bh = 118;
+                    a.strokeStyle = 'rgba(40,40,70,0.3)'; a.lineWidth = 1; a.strokeRect(bx, by, bw, bh);
+                    for (let gx = 1; gx < 6; gx += 1) hud.rule(a, bx + bw * gx / 6, by, bx + bw * gx / 6, 'rgba(0,0,0,0)');
+                    a.setLineDash([4, 5]); a.strokeStyle = 'rgba(28,30,70,0.6)'; a.lineWidth = 1.4; a.beginPath();
+                    const pts = [];
+                    for (let k = 0; k < 6; k += 1) pts.push([bx + 16 + (bw - 32) * k / 5, by + 20 + R() * (bh - 40)]);
+                    const draw = prog(lt, 0.2, 2.5, ease.inOutSine) * (pts.length - 1);
+                    pts.forEach(([px, py], k) => { if (k <= draw) (k ? a.lineTo(px, py) : a.moveTo(px, py)); });
+                    a.stroke(); a.setLineDash([]);
+                    pts.forEach(([px, py], k) => {
+                        if (k > draw) return;
+                        a.fillStyle = k === pts.length - 1 ? '#c8284f' : 'rgba(28,30,70,0.8)';
+                        a.beginPath(); a.arc(px, py, k === pts.length - 1 ? 4.5 : 2.6, 0, Math.PI * 2); a.fill();
+                    });
+                    a.font = font('mono', 11, 500); a.fillStyle = faint;
+                    a.fillText(`ROUTE ${String(f.entry.index).padStart(2, '0')}  ·  ${(10 + R() * 50).toFixed(3)}N ${(R() * 180).toFixed(3)}E`, bx, by + bh + 18);
+                }
                 fields.forEach((line, i) => {
                     const y = top + i * rowH;
                     a.font = font('mono', 12, 600);
