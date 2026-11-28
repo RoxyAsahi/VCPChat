@@ -351,7 +351,7 @@ void main() {
     col = mix(col, uFlashColor, clamp(uFlash, 0.0, 1.0));
     col *= 1.0 - clamp(uFade, 0.0, 1.0);
     // 暗部压一下，让黑底真黑（原版底色接近纯黑）
-    col = col * col / (col + 0.006);
+    col = col * col / (col + 0.016);
     col = col + uLift * (1.0 - col);
     col = pow(max(col, 0.0), vec3(1.0 / 2.2));
     // 冲击帧：反相；遮幅：上下黑边合拢

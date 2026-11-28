@@ -185,7 +185,7 @@ void main() {
                 }
                 P.util.plateFrame(a, f, W, H, { tag: 'REFRACTION CHAMBER' });
                 eng.comp(la.upload(), out);
-                return { bloom: 0.35, halation: 0, ca: 0.2 + impact * 1.0, vignette: 0.6, threshold: 1.1 };
+                return { bloom: 0.2, halation: 0, ca: 0.2 + impact * 1.0, vignette: 0.7, threshold: 1.2, grain: 0.15 };
             }
         };
     });

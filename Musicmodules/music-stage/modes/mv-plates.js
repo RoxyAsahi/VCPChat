@@ -591,7 +591,19 @@ void main() {
                         glyphs(a, isKey ? b : null, text, curW, t, { x, y, big, align: poster ? 'left' : 'center', colour: colKey, family: 'display' });
                         // 之前的词：堆在上面，小
                         let yy = y - big * 0.95;
-                        for (let i = cur - 1, n = 0; i >= 0 && n < 4; i -= 1, n += 1) {
+                        if (!upper && cur > 0) {
+                            // 中文一字一词：前面唱过的字并成一行放在上面，不要一字一行竖着堆出画面
+                            const prevS = words.slice(Math.max(0, cur - 10), cur).map(w => w.core).join('');
+                            const sz = Math.max(28, Math.min(big * 0.3, 72));
+                            a.save();
+                            a.font = font('sans', sz, 800);
+                            a.textAlign = poster ? 'left' : 'center';
+                            a.globalAlpha = 0.75;
+                            a.fillStyle = rgba('bone', 1);
+                            a.fillText(fitStr(a, prevS, W * 0.7), x, yy);
+                            a.restore();
+                        }
+                        for (let i = cur - 1, n = 0; upper && i >= 0 && n < 4 && yy > H * 0.16; i -= 1, n += 1) {
                             const s = display(words[i].core, upper);
                             const sz = Math.max(28, big * (0.34 - n * 0.06));
                             a.save();
