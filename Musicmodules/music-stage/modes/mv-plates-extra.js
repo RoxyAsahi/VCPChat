@@ -44,138 +44,156 @@ void main() { vec4 c = texture2D(tMap, vUv); gl_FragColor = vec4(c.rgb * uGain, 
             cards.push({ canvas, g: canvas.getContext('2d'), tex, mat, mesh, key: '' });
         }
 
-        // 画一张卡：深色玻璃底、青边、左边 Q 版 Nova、右边这句词
+        // 画一格胶片：插画铺满（cover 裁切）、左上编号条、底部粗黑大字（唱到的填青色，没唱的空心）
+        const ILL = ['bustFront', 'touchSnow', 'withCat', 'standFull', 'bustSide', 'runFull', 'flyFull'];
         const paint = (card, line, t, active, slot) => {
-            const expr = expressionOf(line);
-            const rec = ctx.chibi?.(expr);
-            const sungKey = active ? Math.round(t * 30) : -1;
-            const key = `${line?.index}|${expr}|${rec?.ready ? 1 : 0}|${sungKey}|${slot}`;
+            const key0 = ILL[(line?.index ?? slot) % ILL.length];
+            const fig = ctx.art?.[key0]?.ready ? P.util.figure(ctx, eng, key0, 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST);
+            const art = fig.art;
+            const sungKey = active ? Math.round(t * 30) : (line && line.endTime < t ? -2 : -1);
+            const key = `${line?.index}|${key0}|${art ? 1 : 0}|${sungKey}|${slot}`;
             if (card.key === key) return;
             card.key = key;
             const g = card.g;
             g.setTransform(1, 0, 0, 1, 0, 0);
             g.clearRect(0, 0, CW, CH);
-            roundRect(g, 6, 6, CW - 12, CH - 12, 26);
-            const bg = g.createLinearGradient(0, 0, CW, CH);
-            bg.addColorStop(0, 'rgba(22,24,44,0.92)'); bg.addColorStop(1, 'rgba(36,20,46,0.92)');
-            g.fillStyle = bg; g.fill();
-            g.lineWidth = 3; g.strokeStyle = active ? 'rgba(126,240,255,0.95)' : 'rgba(126,240,255,0.35)'; g.stroke();
-            // 顶部小条
-            g.fillStyle = active ? 'rgba(255,90,155,0.9)' : 'rgba(255,90,155,0.35)';
-            g.fillRect(36, 30, 80, 6);
-            g.font = font('mono', 18, 500); g.fillStyle = 'rgba(239,232,220,0.5)';
-            g.fillText(`${String((line?.index ?? 0) + 1).padStart(3, '0')} · ${expr.toUpperCase()}`, 130, 40);
-            if (rec?.ready) {
-                const s = CH * 0.78;
-                g.save();
-                roundRect(g, 30, CH - s - 30, s, s, 20); g.clip();
-                g.fillStyle = 'rgba(255,255,255,0.06)'; g.fillRect(30, CH - s - 30, s, s);
-                g.drawImage(rec.img, 30, CH - s - 30, s, s);
+            g.fillStyle = '#0b0e1c'; g.fillRect(6, 6, CW - 12, CH - 12);
+            // 插画：按卡片比例 cover，人物偏右
+            if (art) {
+                const s = Math.max((CW - 12) / art.w, (CH - 12) / art.h * 0.95) * 1.05;
+                const w = art.w * s, h = art.h * s;
+                g.save(); g.beginPath(); g.rect(6, 6, CW - 12, CH - 12); g.clip();
+                const bgG = g.createLinearGradient(0, 0, 0, CH); bgG.addColorStop(0, '#141a33'); bgG.addColorStop(1, '#070812');
+                g.fillStyle = bgG; g.fillRect(6, 6, CW - 12, CH - 12);
+                // 星点
+                const R = P.util.rng((line?.index ?? 0) * 13 + 5);
+                for (let i = 0; i < 40; i += 1) { g.fillStyle = `rgba(220,235,255,${0.2 + R() * 0.6})`; g.fillRect(R() * CW, R() * CH, 2, 2); }
+                g.drawImage(art.canvas, CW * 0.62 - w / 2, 6 - h * 0.04, w, h);
+                // 底部压暗，给字留位置
+                const sh = g.createLinearGradient(0, CH * 0.5, 0, CH); sh.addColorStop(0, 'rgba(5,6,14,0)'); sh.addColorStop(1, 'rgba(5,6,14,0.85)');
+                g.fillStyle = sh; g.fillRect(6, CH * 0.5, CW - 12, CH * 0.5);
                 g.restore();
             }
+            // 边框：外青粗线 + 内细线
+            g.lineWidth = 6; g.strokeStyle = active ? 'rgba(126,240,255,1)' : 'rgba(126,240,255,0.55)'; g.strokeRect(6, 6, CW - 12, CH - 12);
+            g.lineWidth = 1.5; g.strokeStyle = 'rgba(126,240,255,0.5)'; g.strokeRect(20, 20, CW - 40, CH - 40);
+            // 编号条
+            g.fillStyle = 'rgba(8,10,20,0.85)'; g.fillRect(28, 28, 300, 26);
+            g.font = font('mono', 15, 700); g.fillStyle = 'rgba(239,232,220,0.9)';
+            g.fillText(`L.${String((line?.index ?? 0) + 1).padStart(3, '0')}  //  ${String(expressionOf(line)).toUpperCase()} RESCUE`, 38, 47);
             if (line) {
-                const x = CH * 0.78 + 60, maxW = CW - x - 36;
                 const upper = isLatin(line.fullText);
-                const text = display(line.fullText, upper);
-                const lines = wrapTwo(g, text, maxW, 54);
                 const words = wordsOf(line);
-                const k = keyWord(line);
-                lines.rows.forEach((row, r) => {
-                    g.font = font('sans', lines.size, 850);
-                    g.fillStyle = 'rgba(239,232,220,0.25)';
-                    g.fillText(row, x, 150 + r * lines.size * 1.2);
+                const text = words.map(w => display(w.text, upper)).join('');
+                const size = Math.min(84, fit(g, text, 'display', 900, CW - 90, 84, 28));
+                g.font = font('display', size, 900);
+                const tw = g.measureText(text).width;
+                let px = CW / 2 - tw / 2;
+                const y = CH - 46;
+                g.lineJoin = 'round';
+                words.forEach((w) => {
+                    const sTxt = display(w.text, upper);
+                    const ww = g.measureText(sTxt).width;
+                    const on = active ? sung(w, t) : (line.endTime < t ? 1 : 0);
+                    g.lineWidth = 7; g.strokeStyle = 'rgba(5,6,14,0.9)'; g.strokeText(sTxt, px, y);
+                    if (on > 0) { g.fillStyle = on >= 1 ? '#7ef0ff' : `rgba(126,240,255,${0.35 + on * 0.65})`; g.fillText(sTxt, px, y); }
+                    else { g.lineWidth = 2; g.strokeStyle = 'rgba(126,240,255,0.7)'; g.strokeText(sTxt, px, y); }
+                    px += ww;
                 });
-                if (active) {
-                    // 已唱部分：按词重画一遍亮色
-                    let shown = 0;
-                    words.forEach((w) => { shown += Math.round(w.text.length * sung(w, t)); });
-                    let left = shown;
-                    lines.rows.forEach((row, r) => {
-                        const n = Math.min(row.length, left);
-                        left -= n;
-                        if (n <= 0) return;
-                        g.font = font('sans', lines.size, 850);
-                        g.fillStyle = 'rgba(239,232,220,1)';
-                        g.fillText(row.slice(0, n), x, 150 + r * lines.size * 1.2);
-                    });
-                    void k;
-                } else if (line.endTime < t) {
-                    g.font = font('sans', lines.size, 850);
-                    lines.rows.forEach((row, r) => { g.fillStyle = 'rgba(239,232,220,0.6)'; g.fillText(row, x, 150 + r * lines.size * 1.2); });
-                }
-                const tr = translationOf(line);
-                if (tr) { g.font = font('sans', 22, 500); g.fillStyle = 'rgba(239,232,220,0.45)'; g.fillText(fitStr(g, tr, maxW), x, CH - 60); }
             }
             card.tex.needsUpdate = true;
         };
 
         const bg = new eng.Pass(`
-uniform float uT;
 void main() {
     vec2 px = fragPx();
-    vec3 col = mix(vec3(0.02, 0.012, 0.035), vec3(0.06, 0.02, 0.06), vUv.x);
-    vec2 g = 40.0 - abs(mod(px, 80.0) - 40.0);
-    col += vec3(0.03, 0.02, 0.05) * pxLine(min(g.x, g.y), 1.0);
-    float d = length((px - uRes / uScale * vec2(0.6, 0.45)) / 700.0);
-    col += vec3(0.06, 0.015, 0.045) * exp(-d * d * 2.0);
+    vec3 col = vec3(0.006, 0.007, 0.014);
+    vec2 sc = floor(px / 3.0);
+    col += vec3(0.6) * step(0.998, hash12(sc)) * 0.4;
     gl_FragColor = vec4(col, 1.0);
-}`, { uT: { value: 0 } });
+}`, {});
+        // 塔的四根青色长线（穿过每格胶片的四个角）
+        const wireGeo = new T.BufferGeometry();
+        const wirePos = new Float32Array(4 * 2 * 3 + N * 8 * 3);
+        wireGeo.setAttribute('position', new T.BufferAttribute(wirePos, 3));
+        const wireMat = new T.LineBasicMaterial({ color: new T.Color('#41e2ff'), transparent: true, opacity: 0.55, depthWrite: false });
+        const wires = new T.LineSegments(wireGeo, wireMat);
+        scene.add(wires);
+        [wireGeo, wireMat].forEach(eng.track);
+        const corner = new T.Vector3();
 
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
-                bg.set({ uT: t }).render(out);
+                bg.set({}).render(out);
                 camera.aspect = W / H;
-                camera.setViewOffset(W, H, -W * 0.08, 0, W, H);
+                camera.setViewOffset(W, H, -W * 0.04, 0, W, H);
                 camera.updateProjectionMatrix();
-                camera.position.set(-3.6 + Math.sin(t * 0.15) * 0.3, 1.2, 7.5 - f.p * 0.6);
-                camera.lookAt(0.6, 0, -1.5);
-                // 镜头里的句子，当前句在最前面；之前唱过的往后、往上排
+                // 从下往上仰看一座斜着的胶片塔，镜头慢慢往上爬
+                const climb = f.p * 1.2;
+                camera.position.set(-2.2 + Math.sin(t * 0.12) * 0.3, -2.6 + climb, 7.2);
+                camera.lookAt(0.6, 0.6 + climb, -1);
                 const shot = f.shot.length ? f.shot : (f.line ? [f.line] : []);
                 let cur = 0;
                 shot.forEach((l, i) => { if (t >= l.startTime - 0.35) cur = i; });
-                const list = [];
-                for (let i = 0; i < N; i += 1) {
-                    const li = cur - i;
-                    const line = li >= 0 ? shot[li] : (f.prevLines?.[-li - 1] || null);
-                    list.push(line);
+                // 前面唱过的、这一镜的、下一句连成一条胶片；当前句放在第二格
+                let seq = f.lines && f.lines.length ? f.lines : null;
+                let act;
+                if (seq) {
+                    const focus = shot[cur] || f.next || f.line;
+                    act = Math.max(0, focus ? seq.findIndex(l => l.index === focus.index) : 0);
+                } else {
+                    const prev = (f.prevLines || []).slice().reverse();
+                    seq = prev.concat(shot);
+                    if (f.next && !seq.includes(f.next)) seq.push(f.next);
+                    act = shot.length ? prev.length + cur : prev.length;
                 }
+                const list = [];
+                for (let i = 0; i < N; i += 1) list.push(seq[act + i - 1] || null);
                 const switchK = shot[cur] ? prog(t, shot[cur].startTime - 0.35, shot[cur].startTime + 0.25, ease.outCubic) : 1;
+                let w = 0;
+                const put = (v) => { wirePos[w++] = v.x; wirePos[w++] = v.y; wirePos[w++] = v.z; };
+                const cornersOf = (mesh) => [[-1.6, -0.833], [1.6, -0.833], [1.6, 0.833], [-1.6, 0.833]].map(([x, y]) => mesh.localToWorld(corner.set(x, y, 0)).clone());
+                const all = [];
                 cards.forEach((card, i) => {
                     const line = list[i];
-                    card.mesh.visible = Boolean(line);
-                    if (!line) return;
-                    paint(card, line, t, i === 0, i);
-                    const depth = i - (1 - switchK);
-                    const enter = prog(lt, 0.1 + i * 0.12, 0.7 + i * 0.12, ease.outBack);
-                    card.mesh.position.set(0.9 - depth * 0.35, -0.35 + depth * 0.62, -depth * 1.5);
-                    card.mesh.rotation.set(-0.12, 0.42, 0.05);
+                    card.mesh.visible = Boolean(line) || i === 0;
+                    const slot = i - 1 + (1 - switchK);
+                    const enter = prog(lt, 0.05 + i * 0.1, 0.6 + i * 0.1, ease.outBack);
+                    card.mesh.position.set(0.4 + slot * 0.55, slot * 1.95, -slot * 0.5);
+                    card.mesh.rotation.set(-0.55, 0.32, 0.12);
                     card.mesh.scale.setScalar(Math.max(0.01, enter));
-                    card.mat.uniforms.uGain.value = i === 0 ? 1.15 : 0.9;
-                    card.mat.uniforms.uFade.value = clamp(1 - Math.max(0, depth - 2.2)) * (i === 0 ? 1 : 0.85);
-                    card.mesh.renderOrder = N - i;
+                    card.mesh.updateMatrixWorld();
+                    all.push(cornersOf(card.mesh));
+                    if (!line) { card.mat.uniforms.uFade.value = 0; return; }
+                    paint(card, line, t, i === 1, i);
+                    card.mat.uniforms.uGain.value = i === 1 ? 1.1 : 0.85;
+                    card.mat.uniforms.uFade.value = clamp(1 - Math.abs(slot) * 0.12);
+                    card.mesh.renderOrder = 10 - Math.abs(Math.round(slot));
                 });
+                // 四根长线：从最下面一格的角延伸到最上面一格之外
+                const lo = all[0], hi = all[all.length - 1];
+                for (let c = 0; c < 4; c += 1) {
+                    const d = hi[c].clone().sub(lo[c]);
+                    put(lo[c].clone().addScaledVector(d, -0.6)); put(hi[c].clone().addScaledVector(d, 0.6));
+                }
+                // 每格外面再框一圈
+                all.forEach((cs) => { for (let c = 0; c < 4; c += 1) { put(cs[c]); put(cs[(c + 1) % 4]); } });
+                wireGeo.attributes.position.needsUpdate = true;
+                wireGeo.setDrawRange(0, w / 3);
                 eng.render3d(scene, camera, out);
                 camera.clearViewOffset();
                 const [la] = eng.layers;
                 const a = la.clear();
-                hud.cropMarks(a, W, H, { colour: rgba('cyan', 0.35) });
-                hud.label(a, 'NOVA  /  LOG CARDS', 60, 74, { size: 13, colour: rgba('cyan', 0.8) });
-                hud.label(a, hud.timecode(t), W - 60, 74, { size: 13, align: 'right', colour: rgba('bone', 0.5) });
+                const total = Math.max(1, (f.lines?.length) || 8);
                 const line = shot[cur];
-                if (line) {
-                    // 左下角关键词，大字
-                    const k = keyWord(line);
-                    const kw = k >= 0 ? display(wordsOf(line)[k].core, isLatin(line.fullText)) : '';
-                    if (kw) {
-                        const s = fit(a, kw, 'sans', 900, W * 0.3, 120, 36);
-                        a.font = font('sans', s, 900);
-                        a.fillStyle = rgba('pink', 0.9 * prog(t, line.startTime, line.startTime + 0.4));
-                        a.fillText(kw, 70, H - 140);
-                    }
-                }
+                hud.label(a, 'MEMORY REEL', W * 0.035, H * 0.25, { size: 10, colour: rgba('bone', 0.5) });
+                a.font = font('mono', 30, 700); a.fillStyle = rgba('bone', 0.95);
+                a.fillText(`L.${String(((line || list[1])?.index ?? 0) + 1).padStart(3, '0')} / ${String(total).padStart(3, '0')}`, W * 0.035, H * 0.25 + 36);
+                hud.label(a, 'SNOW RESCUE  ·  ARCHIVE', W * 0.035, H * 0.25 + 54, { size: 9, colour: rgba('pink', 0.8) });
+                P.util.plateFrame(a, f, W, H, { tag: 'CHRONOLOGICAL MEMORY FILM', accent: 'cyan' });
                 eng.comp(la.upload(), out);
-                return { bloom: 0.6, halation: 0.15, ca: 0.2 + f.audio.impact, vignette: 0.55 };
+                return { bloom: 0.45, halation: 0.04, ca: 0.2 + f.audio.impact, vignette: 0.6, threshold: 1.0 };
             }
         };
     });
@@ -214,7 +232,7 @@ void main() {
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
-                const x0 = W * 0.16, x1 = W * 0.84, cy = H * 0.5, amp = H * 0.16;
+                const x0 = W * 0.1, x1 = W * 0.9, cy = H * 0.5, amp = H * 0.2;
                 const open = prog(lt, 0, 0.8, ease.outCubic);
                 // 框
                 a.strokeStyle = rgba('bone', 0.25); a.lineWidth = 1;
@@ -245,31 +263,36 @@ void main() {
                 }
                 b.lineWidth = 2.5; b.strokeStyle = rgba('cyan', 0.95);
                 b.beginPath(); pts.forEach(([x, y], i) => (i ? b.lineTo(x, y) : b.moveTo(x, y))); b.stroke();
-                // 粉色十字：跟着最高点
-                let hi = pts[0];
-                pts.forEach(p => { if (p[1] < hi[1]) hi = p; });
-                b.strokeStyle = rgba('pink', 0.9); b.lineWidth = 2;
-                b.beginPath(); b.moveTo(hi[0] - 18, hi[1] - 18); b.lineTo(hi[0] + 18, hi[1] + 18); b.moveTo(hi[0] + 18, hi[1] - 18); b.lineTo(hi[0] - 18, hi[1] + 18); b.stroke();
-                hud.label(a, 'SIGNAL  /  ' + (f.entry.kind === 'interlude' ? 'INTERLUDE' : String(f.entry.kind).toUpperCase()), x0, cy - amp * 1.6 - 14, { size: 13, colour: rgba('cyan', 0.8) });
-                hud.label(a, hud.timecode(t), x1, cy - amp * 1.6 - 14, { size: 13, align: 'right', colour: rgba('bone', 0.5) });
+                // 粉色李萨如环：几圈交叉的椭圆，跟着节奏慢慢转
+                const lw = (x1 - x0) * 0.11, lh = amp * 0.55;
+                b.strokeStyle = rgba('pink', 0.85); b.lineWidth = 1.8;
+                b.beginPath();
+                for (let i = 0; i <= 420; i += 1) {
+                    const u = i / 420 * Math.PI * 2;
+                    const px = W / 2 + Math.sin(3 * u + t * 0.4) * lw;
+                    const py = cy + Math.sin(2 * u + t * 0.27 + f.audio.impact * 0.6) * lh;
+                    if (i) b.lineTo(px, py); else b.moveTo(px, py);
+                }
+                b.stroke();
+                // 框内细网格 + 框顶的一排小字
+                a.strokeStyle = rgba('cyan', 0.08); a.lineWidth = 1;
+                for (let gx = 1; gx < 8; gx += 1) { const xx = x0 + (x1 - x0) * gx / 8; a.beginPath(); a.moveTo(xx, cy - amp * 1.6); a.lineTo(xx, cy + amp * 1.6); a.stroke(); }
+                for (let gy = 1; gy < 4; gy += 1) { const yy = cy - amp * 1.6 + amp * 3.2 * gy / 4; a.beginPath(); a.moveTo(x0, yy); a.lineTo(x1, yy); a.stroke(); }
+                hud.label(a, `CH1: NOVA (PINK)  ·  CH2: VOICE (CYAN)  ·  10ms/DIV  ·  ${(40 + f.audio.power * 20).toFixed(0)}mV`, x0, cy - amp * 1.6 - 14, { size: 10, colour: rgba('cyan', 0.75) });
+                hud.label(a, `${f.entry.kind === 'interlude' ? 'INTERLUDE' : String(f.entry.kind).toUpperCase()}  ·  ${hud.timecode(t)}  ·  F 9.9Hz`, x1, cy - amp * 1.6 - 14, { size: 10, align: 'right', colour: rgba('bone', 0.5) });
+                // 框内底部一行衬线斜体引文
                 const line = f.line;
                 a.textAlign = 'center';
-                if (line) {
-                    const tr = translationOf(line);
-                    const size = fit(a, line.fullText, 'serif', 400, (x1 - x0) * 0.9, 40, 18, 'italic');
-                    a.font = font('serif', size, 400, 'italic');
-                    a.fillStyle = rgba('bone', 0.85 * prog(t, line.startTime - 0.3, line.startTime + 0.3));
-                    a.fillText(line.fullText, W / 2, cy + amp * 1.6 + 60);
-                    if (tr) { a.font = font('sans', 18, 500); a.fillStyle = rgba('bone', 0.45); a.fillText(fitStr(a, tr, x1 - x0), W / 2, cy + amp * 1.6 + 92); }
-                } else {
-                    a.font = font('serif', 30, 400, 'italic');
-                    a.fillStyle = rgba('bone', 0.6);
-                    a.fillText(f.track.title || '', W / 2, cy + amp * 1.6 + 60);
-                }
+                const q = line ? `“${line.fullText}”` : `“${f.track.title || ''}”`;
+                const size = fit(a, q, 'serif', 400, (x1 - x0) * 0.8, 24, 14, 'italic');
+                a.font = font('serif', size, 400, 'italic');
+                a.fillStyle = rgba('bone', 0.75 * (line ? prog(t, line.startTime - 0.3, line.startTime + 0.3) : 0.8));
+                a.fillText(q, W / 2, cy + amp * 1.6 - 22);
+                P.util.plateFrame(a, f, W, H, { tag: 'HARMONIC OSCILLOSCOPE', accent: 'pink' });
                 a.textAlign = 'left';
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.8 });
-                return { bloom: 0.7, ca: 0.15, vignette: 0.5 };
+                return { bloom: 0.55, ca: 0.15, vignette: 0.5, threshold: 1.0, halation: 0 };
             }
         };
     });
