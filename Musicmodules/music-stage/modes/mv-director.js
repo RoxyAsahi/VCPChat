@@ -30,8 +30,8 @@
         mv: Object.freeze({
             intro: ['title'],
             verse: ['snowtouch', 'portrait', 'paper', 'lake', 'cloudsea', 'tunnel', 'snowflake', 'cards'],
-            chorus: ['kinetic', 'crystal', 'kinetic', 'blackhole'],
-            bridge: ['city', 'cards', 'atlas', 'paper'],
+            chorus: ['kinetic', 'crystal', 'runway', 'kinetic', 'blackhole'],
+            bridge: ['city', 'mobius', 'cards', 'atlas', 'paper'],
             interlude: ['scope', 'city', 'blackhole'],
             outro: ['finale']
         }),

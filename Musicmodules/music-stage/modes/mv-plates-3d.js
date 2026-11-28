@@ -572,5 +572,210 @@ void main() {
         };
     });
 
+    /* ───────────── 莫比乌斯环 mobius（线框莫比乌斯带 + 沿带跑的光点和标签，粉色斜体关键词 / 大字） ───────────── */
+
+    P.register('mobius', (ctx) => {
+        const { eng } = ctx;
+        const T = eng.T;
+        const scene = new T.Scene();
+        const camera = new T.PerspectiveCamera(32, 16 / 9, 0.1, 100);
+        const R0 = 2.2, HW = 0.55, NU = 160, NV = 7;
+        const at = (u, v, o = new T.Vector3()) => o.set((R0 + v * Math.cos(u / 2)) * Math.cos(u), v * Math.sin(u / 2), (R0 + v * Math.cos(u / 2)) * Math.sin(u));
+        const verts = [];
+        const p0 = new T.Vector3(), p1 = new T.Vector3();
+        for (let j = 0; j < NV; j += 1) {
+            const v = -HW + 2 * HW * j / (NV - 1);
+            for (let i = 0; i < NU; i += 1) {
+                at(i / NU * Math.PI * 2, v, p0); at((i + 1) / NU * Math.PI * 2, v, p1);
+                verts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+            }
+        }
+        for (let i = 0; i < NU; i += 2) {
+            at(i / NU * Math.PI * 2, -HW, p0); at(i / NU * Math.PI * 2, HW, p1);
+            verts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
+        }
+        const geo = new T.BufferGeometry();
+        geo.setAttribute('position', new T.BufferAttribute(new Float32Array(verts), 3));
+        const mat = new T.ShaderMaterial({
+            transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+            uniforms: { uCol: { value: new T.Vector3(...linear('#d8d4e0')) } },
+            vertexShader: 'varying float vD; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+            fragmentShader: 'uniform vec3 uCol; varying float vD; void main() { gl_FragColor = vec4(uCol * (0.55 * exp(-(vD - 6.0) * 0.18)), 1.0); }'
+        });
+        const mesh = new T.LineSegments(geo, mat);
+        scene.add(mesh);
+        [geo, mat].forEach(eng.track);
+        const bg = new eng.Pass('void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(vec3(0.012, 0.011, 0.016) * (1.0 - dot(d, d)), 1.0); }', {});
+        const NODES = [['pink', 'RETURN TO ORIGIN', '回到原点'], ['cyan', 'NOVA OF MEMORY', '记忆中的星'], ['bone', 'RETURN TO THE PAST', '回到过去'], ['gold', 'BOUND BY FATE', '被命运系住'], ['pink', 'ORBIT OF LOVE', '爱的轨道']];
+        const tmp = new T.Vector3();
+        const proj = (v3, W, H) => { tmp.copy(v3).applyMatrix4(mesh.matrixWorld).project(camera); return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H, tmp.z]; };
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const v = f.entry.variant;
+                bg.set({}).render(out);
+                camera.aspect = W / H; camera.updateProjectionMatrix();
+                camera.position.set(0, 3.0, 8.8);
+                camera.lookAt(0, -0.2, 0);
+                mesh.rotation.set(0.15, t * 0.12 + v, -0.12);
+                mesh.position.set(0, v === 2 ? 0.45 : (v === 1 ? -0.55 : -0.7), 0);
+                mesh.updateMatrixWorld();
+                eng.render3d(scene, camera, out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                // 沿带中线跑的光点：粉色带尾巴，再加几个带标签的节点
+                const run = (t * 0.35) % (Math.PI * 4);
+                b.lineWidth = 2;
+                for (let i = 0; i < 40; i += 1) {
+                    const u0 = run - i * 0.03, u1 = run - (i + 1) * 0.03;
+                    const [x0, y0] = proj(at(u0, 0, p0), W, H), [x1, y1] = proj(at(u1, 0, p1), W, H);
+                    b.strokeStyle = rgba('pink', 0.9 * (1 - i / 40)); b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke();
+                }
+                const [hx, hy] = proj(at(run, 0, p0), W, H);
+                const g = b.createRadialGradient(hx, hy, 0, hx, hy, 16); g.addColorStop(0, rgba('bone', 1)); g.addColorStop(0.35, rgba('pink', 0.9)); g.addColorStop(1, rgba('pink', 0));
+                b.fillStyle = g; b.beginPath(); b.arc(hx, hy, 16, 0, Math.PI * 2); b.fill();
+                const show = prog(lt, 0.3, 1.5);
+                NODES.forEach(([c, en, zh], i) => {
+                    const u = i / NODES.length * Math.PI * 2 + 0.4;
+                    const [x, y, z] = proj(at(u, (i % 2 ? 1 : -1) * HW, p0), W, H);
+                    if (z > 1) return;
+                    a.save(); a.globalAlpha = show;
+                    a.strokeStyle = rgba(c, 0.9); a.lineWidth = 1.5; a.beginPath(); a.arc(x, y, 6, 0, Math.PI * 2); a.stroke();
+                    a.fillStyle = rgba(c, 0.9); a.beginPath(); a.arc(x, y, 2.2, 0, Math.PI * 2); a.fill();
+                    const lx = x + (x > W / 2 ? 18 : -18), al = x > W / 2 ? 'left' : 'right';
+                    hud.label(a, `[0${i + 1}] ${en}`, lx, y - 6, { size: 9, align: al, colour: rgba(c, 0.85) });
+                    a.font = font('sans', 11, 500); a.fillStyle = rgba('bone', 0.6); a.textAlign = al; a.fillText(zh, lx, y + 9); a.textAlign = 'left';
+                    a.restore();
+                });
+                const line = f.line;
+                if (line) {
+                    const k = lineIn(f, line);
+                    const upper = isLatin(line.fullText);
+                    const words = wordsOf(line);
+                    let key = keyWord(line); if (key < 0) key = words.length - 1;
+                    if (!upper) key = Math.max(key, words.length - 3);
+                    const pre = words.slice(0, key).map(w => w.text).join('').trim();
+                    const big = words.slice(key);
+                    a.save(); a.globalAlpha = k;
+                    if (v === 0) {
+                        // 小号大写字 + 粉色衬线斜体关键词，居中在环的上方
+                        a.textAlign = 'center';
+                        a.font = font('mono', 12, 700); a.fillStyle = rgba('bone', 0.85);
+                        if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), W / 2, H * 0.15);
+                        const kt = big.map(w => w.text).join('').trim();
+                        const size = fit(a, kt, 'serif', 400, W * 0.56, H * 0.12, 28, 'italic');
+                        a.font = font('serif', size, 400, 'italic');
+                        const on = prog(t, big[0]?.start - 0.05, big[0]?.start + 0.3);
+                        a.fillStyle = rgba('pink', 0.45 + 0.55 * on); a.fillText(kt, W / 2, H * 0.15 + size * 1.02);
+                        b.font = a.font; b.textAlign = 'center'; b.fillStyle = rgba('pink', 0.35 * on); b.fillText(kt, W / 2, H * 0.15 + size * 1.02); b.textAlign = 'left';
+                        a.textAlign = 'left';
+                    } else {
+                        // 粗黑大字：变体 1 在环上方，变体 2 在环下方
+                        const text = big.map(w => display(w.text, upper)).join('');
+                        const size = fit(a, text, 'display', 900, W * 0.6, H * 0.1, 30);
+                        a.font = font('display', size, 900);
+                        const tw = a.measureText(text).width;
+                        const y = v === 1 ? H * 0.2 : H * 0.84;
+                        if (pre) { a.font = font('mono', 11, 700); a.fillStyle = rgba('bone', 0.7); a.textAlign = 'center'; a.fillText(fitStr(a, display(pre, true), W * 0.5), W / 2, y - size - 6); a.textAlign = 'left'; }
+                        P.util.typeWords(a, big, t, W / 2 - tw / 2, y, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.45), upper });
+                    }
+                    a.restore();
+                }
+                hud.label(a, 'TOPOLOGY: MÖBIUS BAND (1 SURFACE, 1 BOUNDARY)', W * 0.035, H * 0.2, { size: 9, colour: rgba('bone', 0.45) });
+                hud.label(a, 'CAUSAL EQUATION: PAST = FUTURE  //  NOVA (PINK) & VOYAGER (CYAN) ON ONE SURFACE', W * 0.035, H * 0.2 + 14, { size: 9, colour: rgba('cyan', 0.6) });
+                P.util.plateFrame(a, f, W, H, { tag: 'MÖBIUS CAUSAL LOOP', accent: 'pink' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.5 });
+                return { bloom: 0.5, halation: 0.03, vignette: 0.55, threshold: 0.95, ca: 0.15 };
+            }
+        };
+    });
+
+    /* ───────────── 奔跑 runway（斜着的绳纹带，Nova 在上面奔跑，歌词沿带子弯着写） ───────────── */
+
+    P.register('runway', (ctx) => {
+        const { eng } = ctx;
+        const T = eng.T;
+        const scene = new T.Scene();
+        const camera = new T.PerspectiveCamera(35, 16 / 9, 0.1, 100);
+        const curve = new T.CatmullRomCurve3([
+            new T.Vector3(-6.5, -1.5, 0), new T.Vector3(-3, -1.0, 0.5), new T.Vector3(0, -0.5, 0), new T.Vector3(3, 0.05, -0.5), new T.Vector3(6.5, 0.8, 0)
+        ]);
+        const geo = new T.TubeGeometry(curve, 400, 0.085, 12, false);
+        const mat = new T.ShaderMaterial({ uniforms: { uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uT: { value: 0 }, uPulse: { value: 0 } }, vertexShader: ROPE_VS, fragmentShader: ROPE_FS.replace('vUv.x * 1100.0', 'vUv.x * 2400.0'), extensions: { derivatives: true } });
+        const tube = new T.Mesh(geo, mat);
+        scene.add(tube);
+        [geo, mat].forEach(eng.track);
+        const bg = new eng.Pass('void main() { vec2 d = vUv - vec2(0.5, 0.4); gl_FragColor = vec4(vec3(0.014, 0.01, 0.02) + vec3(0.05, 0.012, 0.035) * exp(-dot(d, d) * 6.0), 1.0); }', {});
+        const tmp = new T.Vector3();
+        const proj = (v3, W, H) => { tmp.copy(v3).project(camera); return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H]; };
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                bg.set({}).render(out);
+                camera.aspect = W / H; camera.updateProjectionMatrix();
+                camera.position.set(0.6 + Math.sin(t * 0.1) * 0.3, 0.6, 8.5);
+                camera.lookAt(0.3, -0.3, 0);
+                mat.uniforms.uT.value = t * 3; mat.uniforms.uPulse.value = f.audio.impact;
+                eng.render3d(scene, camera, out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                // 带子中线投到屏幕上
+                const pts = [];
+                for (let i = 0; i <= 120; i += 1) pts.push(proj(curve.getPointAt(i / 120), W, H));
+                const along = (u) => {
+                    const fi = clamp(u) * 120, i = Math.min(119, Math.floor(fi)), r = fi - i;
+                    const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+                    return { x: x0 + (x1 - x0) * r, y: y0 + (y1 - y0) * r, ang: Math.atan2(y1 - y0, x1 - x0) };
+                };
+                // Nova：在带子上往左跑（插画本来就朝左）
+                const u = 0.66 - prog(lt, 0, Math.max(3, f.entry.end - f.entry.start)) * 0.18;
+                const pos = along(u);
+                const fig = ctx.art?.runFull?.ready ? P.util.figure(ctx, eng, 'runFull', 'full', P.util.FULL).art : null;
+                if (fig) {
+                    const h = H * 0.34, w = h * fig.w / fig.h;
+                    const bob = Math.abs(Math.sin(t * 6)) * H * 0.012;
+                    P.util.drawCel(a, b, fig, pos.x - w * 0.55, pos.y - h * 0.97 - bob, w, h, { glow: 0.7, tint: '#ff9cc8' });
+                }
+                // 脚下一团粉光
+                const g = b.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, 40); g.addColorStop(0, rgba('bone', 0.9)); g.addColorStop(0.3, rgba('pink', 0.6)); g.addColorStop(1, rgba('pink', 0));
+                b.fillStyle = g; b.beginPath(); b.arc(pos.x, pos.y, 40, 0, Math.PI * 2); b.fill();
+                // 歌词沿带子下方弯着排：唱到的词粉色放大，没唱的灰
+                const line = f.line;
+                if (line) {
+                    const k = lineIn(f, line);
+                    const upper = isLatin(line.fullText);
+                    const words = wordsOf(line);
+                    const base = Math.round(H * 0.05);
+                    a.save(); a.globalAlpha = k;
+                    let s0 = 0.02; while (s0 < 0.5 && along(s0).x < W * 0.07) s0 += 0.005;
+                    words.forEach((w) => {
+                        const on = sungNow(w, t);
+                        const size = base * (1 + on * 0.35);
+                        a.font = font('serif', size, 700);
+                        for (const gch of E.graphemes(w.text)) {
+                            const cw = a.measureText(gch).width;
+                            const p = along(s0);
+                            const nx = -Math.sin(p.ang), ny = Math.cos(p.ang);
+                            a.save(); a.translate(p.x + nx * H * 0.07, p.y + ny * H * 0.07); a.rotate(p.ang);
+                            a.fillStyle = on > 0 ? rgba('pink', 0.5 + 0.5 * on) : rgba('bone', 0.35);
+                            a.fillText(gch, 0, 0); a.restore();
+                            s0 += cw / Math.max(1, Math.hypot(pts[120][0] - pts[0][0], pts[120][1] - pts[0][1])) * 1.02;
+                        }
+                    });
+                    a.restore();
+                    void upper;
+                }
+                P.util.plateFrame(a, f, W, H, { tag: 'LAST SPRINT  //  RIBBON ROAD', accent: 'pink' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.4 });
+                return { bloom: 0.5, halation: 0.03, vignette: 0.6, threshold: 1.0, ca: 0.2 + f.audio.impact };
+            }
+        };
+    });
+    const sungNow = (w, t) => clamp((t - w.start + 0.05) / 0.2);
+
     void lerp; void P;
 })(window);
