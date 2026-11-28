@@ -483,10 +483,20 @@ void main() {
     register('kinetic', (ctx) => {
         const { eng } = ctx;
         const bg = new eng.Pass(`
-uniform float uT; uniform float uWash; uniform vec3 uWashCol; uniform float uLines;
+uniform float uT; uniform float uWash; uniform vec3 uWashCol; uniform float uLines; uniform float uWarp;
 void main() {
     vec2 px = fragPx();
     vec3 col = vec3(0.004, 0.004, 0.008);
+    // 超空间流线：从画面中心放射出去的细线段
+    vec2 d = px - uRes / uScale * 0.5;
+    float r = length(d);
+    float an = (atan(d.y, d.x) / 6.2831 + 0.5) * 180.0;
+    float id = floor(an);
+    float h = hash12(vec2(id, 3.0));
+    float lane = abs(fract(an) - 0.5) * r * 0.035;
+    float dash = fract(r / (260.0 + 380.0 * h) - uT * (0.5 + h) - h * 7.0);
+    float streak = step(0.72, h) * (1.0 - smoothstep(0.0, 0.9, lane)) * smoothstep(0.55, 1.0, dash) * smoothstep(60.0, 420.0, r);
+    col += mix(vec3(0.55, 0.85, 1.0), vec3(1.0, 0.45, 0.7), step(0.5, hash12(vec2(id, 9.0)))) * streak * uWarp;
     float scan = 0.5 + 0.5 * sin(px.y * 3.14159 / 2.0);
     col += vec3(0.002, 0.0025, 0.004) * scan * uLines;
     // 大格子
@@ -494,7 +504,7 @@ void main() {
     col += vec3(0.012, 0.015, 0.025) * pxLine(min(g.x, g.y), 1.0);
     col += uWashCol * uWash * (0.4 + 0.6 * vUv.y);
     gl_FragColor = vec4(col, 1.0);
-}`, { uT: { value: 0 }, uWash: { value: 0 }, uWashCol: { value: new eng.T.Vector3() }, uLines: { value: 1 } });
+}`, { uT: { value: 0 }, uWash: { value: 0 }, uWashCol: { value: new eng.T.Vector3() }, uLines: { value: 1 }, uWarp: { value: 0 } });
         const PALS = ['bone', 'pink', 'cyan'];
         return {
             render(f, out) {
@@ -510,7 +520,7 @@ void main() {
                 const curW = words[cur];
                 const slam = curW ? prog(t, curW.start - 0.06, curW.start + 0.16, ease.outExpo) : 1;
                 const wash = curW ? (1 - prog(t, curW.start, curW.start + 0.35)) * 0.06 : 0;
-                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 }).render(out);
+                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1, uWarp: 0.55 + impact * 0.8 }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
@@ -524,11 +534,11 @@ void main() {
                     if (curW) {
                         const text = display(curW.core, upper);
                         const isKey = words.indexOf(curW) === key || words.length === 1;
-                        const big = fit(a, text, 'sans', 900, W * (poster ? 0.62 : 0.84), isKey ? 330 : 270, 60);
+                        const big = fit(a, text, 'display', 900, W * (poster ? 0.62 : 0.84), isKey ? 330 : 270, 60);
                         const x = poster ? W * 0.08 : W / 2;
                         const y = poster ? H * 0.66 : H * 0.6;
                         const colKey = isKey ? 'pink' : PALS[(cur + f.entry.index) % 2 === 0 ? 0 : 2];
-                        glyphs(a, isKey ? b : null, text, curW, t, { x, y, big, align: poster ? 'left' : 'center', colour: colKey });
+                        glyphs(a, isKey ? b : null, text, curW, t, { x, y, big, align: poster ? 'left' : 'center', colour: colKey, family: 'display' });
                         // 之前的词：堆在上面，小
                         let yy = y - big * 0.95;
                         for (let i = cur - 1, n = 0; i >= 0 && n < 4; i -= 1, n += 1) {
