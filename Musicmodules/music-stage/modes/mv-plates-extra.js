@@ -956,4 +956,130 @@ void main() {
         };
     });
 
+
+    /* ───────────── 冬日笔记 notebook（方格本：手写句子、贴着的雪花速写慢慢化成嫩芽，右上气温回升） ───────────── */
+
+    P.register('notebook', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+void main() {
+    vec2 px = fragPx();
+    vec2 res = uRes / uScale;
+    float fib = fbm(px * 0.03) * 0.6 + fbm(px * 0.2) * 0.4;
+    vec3 col = vec3(0.93, 0.91, 0.87) * (0.95 + 0.06 * fib);
+    vec2 g = 16.0 - abs(mod(px, 32.0) - 16.0);
+    col -= vec3(0.03, 0.025, 0.02) * pxLine(min(g.x, g.y), 0.7);
+    // 左边红色页边线
+    col = mix(col, vec3(0.86, 0.45, 0.52), pxLine(abs(px.x - res.x * 0.075), 0.8) * 0.5);
+    vec2 d = vUv - 0.5;
+    col *= 1.0 - dot(d, d) * 0.3;
+    gl_FragColor = vec4(col, 1.0);
+}`, {});
+        const INK = 'rgba(34,32,42,0.92)', FAINT = 'rgba(40,40,52,0.45)', RED = '#d23a5e';
+        const snowflake = (a, cx, cy, r, k) => {
+            a.save(); a.translate(cx, cy); a.strokeStyle = `rgba(40,38,50,${0.85 * k})`; a.lineWidth = 1.4; a.lineCap = 'round';
+            for (let i = 0; i < 6; i += 1) {
+                a.save(); a.rotate(i * Math.PI / 3);
+                a.beginPath(); a.moveTo(0, 0); a.lineTo(0, -r);
+                for (const f of [0.35, 0.6, 0.82]) { const L = r * (0.32 - f * 0.18); a.moveTo(0, -r * f); a.lineTo(-L, -r * f - L); a.moveTo(0, -r * f); a.lineTo(L, -r * f - L); }
+                a.stroke(); a.restore();
+            }
+            a.fillStyle = `rgba(224,69,122,${0.5 * k})`; a.beginPath(); a.arc(0, 0, r * 0.08, 0, Math.PI * 2); a.fill();
+            a.restore();
+        };
+        const sprout = (a, x, y, h, k) => {
+            if (k <= 0) return;
+            a.save(); a.strokeStyle = 'rgba(60,70,60,0.85)'; a.lineWidth = 1.6; a.lineCap = 'round';
+            const top = y - h * k;
+            a.beginPath(); a.moveTo(x, y); a.quadraticCurveTo(x - 4, (y + top) / 2, x, top); a.stroke();
+            a.fillStyle = 'rgba(224,69,122,0.75)';
+            const lk = clamp((k - 0.4) / 0.6);
+            a.beginPath(); a.ellipse(x - 10 * lk, top + 6, 11 * lk, 4 * lk, -0.5, 0, Math.PI * 2); a.fill();
+            a.fillStyle = 'rgba(90,140,110,0.75)';
+            a.beginPath(); a.ellipse(x + 10 * lk, top + 10, 10 * lk, 3.6 * lk, 0.5, 0, Math.PI * 2); a.fill();
+            const g = a.createRadialGradient(x, y, 0, x, y, 30); g.addColorStop(0, 'rgba(126,200,255,0.25)'); g.addColorStop(1, 'rgba(126,200,255,0)');
+            a.fillStyle = g; a.beginPath(); a.arc(x, y, 30, 0, Math.PI * 2); a.fill();
+            a.restore();
+        };
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const dur = Math.max(3, f.entry.end - f.entry.start);
+                const p = clamp(lt / dur);
+                bg.set({}).render(out);
+                const [la] = eng.layers;
+                const a = la.clear();
+                // 打孔
+                for (const y of [0.3, 0.55, 0.8]) { a.fillStyle = 'rgba(20,18,24,0.85)'; a.beginPath(); a.arc(W * 0.035, H * y, 7, 0, Math.PI * 2); a.fill(); }
+                // 页眉
+                a.font = font('mono', 9, 700); a.fillStyle = FAINT;
+                a.fillText(`STUDENT: NOVA   ·   NOTEBOOK NO. ${String(21 + f.entry.index).padStart(3, '0')}   ·   WINTER → SPRING OBSERVATION`, W * 0.17, H * 0.2);
+                // 右上气温：从零下慢慢回到零上
+                const temp = -12.4 + p * 23.2;
+                a.font = font('mono', 22, 700); a.textAlign = 'right';
+                a.fillStyle = temp < 0 ? 'rgba(70,170,230,0.95)' : 'rgba(224,69,122,0.95)';
+                a.fillText(`${temp >= 0 ? '+' : ''}${temp.toFixed(1)}°C`, W * 0.92, H * 0.21); a.textAlign = 'left';
+                // 贴着的卡片：雪花速写，后半段化掉、旁边长出嫩芽
+                const cx = W * 0.72, cy = H * 0.4, cw = W * 0.17, ch = H * 0.3;
+                a.save(); a.translate(cx, cy); a.rotate(-0.02);
+                a.shadowColor = 'rgba(0,0,0,0.12)'; a.shadowBlur = 10; a.shadowOffsetY = 3;
+                a.fillStyle = '#fbfaf7'; a.fillRect(-cw / 2, -ch / 2, cw, ch); a.shadowColor = 'transparent';
+                a.font = font('mono', 7, 700); a.fillStyle = FAINT; a.fillText('SPECIMEN 001  ·  SNOW CRYSTAL SKETCH (6x)', -cw / 2 + 8, -ch / 2 + 14);
+                const melt = prog(p, 0.55, 0.9);
+                snowflake(a, 0, 4, Math.min(cw, ch) * 0.3 * (1 - melt * 0.7), 1 - melt * 0.85);
+                a.fillStyle = 'rgba(236,222,190,0.75)';
+                a.save(); a.translate(-cw / 2 + 6, -ch / 2 - 2); a.rotate(-0.6); a.fillRect(-22, -7, 44, 14); a.restore();
+                a.save(); a.translate(cw / 2 - 6, ch / 2 + 2); a.rotate(-0.6); a.fillRect(-22, -7, 44, 14); a.restore();
+                a.restore();
+                sprout(a, cx + cw * 0.38, cy + ch * 0.72, H * 0.09, prog(p, 0.7, 1, ease.outCubic));
+                // 手写句子：这一镜已经唱过的句子一行行写下来
+                const shot = f.shot || [];
+                const x0 = W * 0.13;
+                let y = H * 0.33;
+                const cur = f.line;
+                shot.forEach((l) => {
+                    if (t < l.startTime - 0.1) return;
+                    const words = wordsOf(l);
+                    let key = keyWord(l); if (key < 0) key = words.length - 1;
+                    const size = Math.round(H * 0.044);
+                    let x = x0;
+                    words.forEach((w, i) => {
+                        const on = prog(t, w.start - 0.05, w.start + 0.25);
+                        if (on <= 0) return;
+                        const hot = i >= key && !isLatin(l.fullText) ? i >= words.length - 2 : i === key;
+                        a.font = font('serif', size, 400, 'italic');
+                        a.fillStyle = hot ? `rgba(224,69,122,${on})` : `rgba(34,32,42,${0.9 * on})`;
+                        a.fillText(w.text, x, y);
+                        x += a.measureText(w.text).width;
+                    });
+                    const tr = translationOf(l);
+                    if (tr) { a.font = font('sans', 12, 400); a.fillStyle = l === cur ? 'rgba(40,40,52,0.6)' : 'rgba(40,40,52,0.35)'; a.fillText(fitStr(a, tr, W * 0.45), x0, y + size * 0.85); }
+                    y += size * 2.1;
+                });
+                // 红勾 + 批注
+                const ck = prog(p, 0.25, 0.4);
+                if (ck > 0) {
+                    const bx = W * 0.48, by = H * 0.33;
+                    a.strokeStyle = RED; a.lineWidth = 3; a.lineCap = 'round'; a.beginPath();
+                    a.moveTo(bx, by); a.lineTo(bx + 10 * Math.min(1, ck * 2), by + 12 * Math.min(1, ck * 2));
+                    if (ck > 0.5) a.lineTo(bx + 10 + 26 * (ck - 0.5) * 2, by + 12 - 34 * (ck - 0.5) * 2);
+                    a.stroke();
+                    a.font = font('serif', 13, 400, 'italic'); a.fillStyle = `rgba(224,69,122,${ck})`; a.fillText('← Good work.  (Nova)', bx + 46, by - 4);
+                }
+                // 左下 Q 版贴纸
+                const chibi = ctx.chibi?.(P.util.expressionOf(cur));
+                if (chibi?.ready) {
+                    const sx = W * 0.1, sy = H * 0.72, ss = H * 0.11;
+                    a.save(); a.translate(sx + ss / 2, sy + ss / 2); a.rotate(-0.05);
+                    a.fillStyle = '#fff'; a.shadowColor = 'rgba(0,0,0,0.15)'; a.shadowBlur = 6; roundRect(a, -ss / 2 - 6, -ss / 2 - 6, ss + 12, ss + 12, 10); a.fill(); a.shadowColor = 'transparent';
+                    a.drawImage(chibi.img, -ss / 2, -ss / 2, ss, ss);
+                    a.restore();
+                }
+                P.util.plateFrame(a, f, W, H, { tag: "NOVA'S WINTER NOTEBOOK  //  SNOWFLAKE MELT", accent: 'pink', dark: false });
+                eng.comp(la.upload(), out);
+                return { bloom: 0.08, halation: 0, vignette: 0.25, threshold: 1.2, grain: 0.05, ca: 0 };
+            }
+        };
+    });
+
 })(window);
