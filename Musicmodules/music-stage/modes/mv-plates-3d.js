@@ -428,6 +428,15 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                     a.textAlign = 'left';
                 }
                 a.restore();
+                // 长廊里奔跑的 Nova（插画在才画）
+                if (ctx.art?.runFull?.ready) {
+                    const run = P.util.figure(ctx, eng, 'runFull', 'full', P.util.FULL).art;
+                    if (run) {
+                        const h = H * 0.42, w = h * run.w / run.h;
+                        const bob = Math.abs(Math.sin(t * 5.2)) * H * 0.012;
+                        P.util.drawCel(a, null, run, W * 0.14 - (1 - k) * 80, H * 0.93 - h - bob, w, h, { glow: 0.6, tint: '#9fe8ff', alpha: k });
+                    }
+                }
                 P.util.plateFrame(a, f, W, H, { tag: 'TRANSIT CORRIDOR', accent: 'cyan' });
                 eng.comp(la.upload(), out);
                 return { bloom: 0.7, halation: 0.15, ca: 0.25 + impact, vignette: 0.5 };
@@ -479,10 +488,29 @@ void main() {
                 const a = la.clear();
                 const b = lb.clear();
                 // 平涂 Nova 半身，暖色外发光，慢慢推近
-                const art = P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST).art;
+                // 远处的冬夜城（插画在才画）：上沿渐隐，压暗
+                const city = ctx.art?.city;
+                if (city?.ready) {
+                    if (!city.faded) {
+                        const img = city.img, c = document.createElement('canvas');
+                        c.width = 1600; c.height = Math.round(1600 * img.height / img.width * 0.55);
+                        const g = c.getContext('2d');
+                        g.drawImage(img, 0, img.height * 0.45, img.width, img.height * 0.55, 0, 0, c.width, c.height);
+                        g.globalCompositeOperation = 'destination-in';
+                        const gr = g.createLinearGradient(0, 0, 0, c.height);
+                        gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(0.35, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,1)');
+                        g.fillStyle = gr; g.fillRect(0, 0, c.width, c.height);
+                        city.faded = c;
+                    }
+                    const ch = W * city.faded.height / city.faded.width;
+                    a.save(); a.globalAlpha = 0.55; a.drawImage(city.faded, 0, H - ch, W, ch);
+                    a.fillStyle = 'rgba(10,6,20,0.35)'; a.fillRect(0, H - ch, W, ch); a.restore();
+                }
+                const cat = ctx.art?.withCat?.ready;
+                const art = (cat ? P.util.figure(ctx, eng, 'withCat', 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST)).art;
                 if (art) {
                     const push = prog(lt, 0, Math.max(6, f.entry.end - f.entry.start), ease.inOutSine);
-                    const h = H * (0.9 + 0.06 * push), w = h * art.w / art.h;
+                    const h = H * ((cat ? 0.74 : 0.9) + 0.06 * push), w = h * art.w / art.h;
                     const x = W * 0.66 - w / 2, y = H - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
                     P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.65, tint: '#ffc78a', alpha: prog(lt, 0, 1.2) });
                 }

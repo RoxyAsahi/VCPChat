@@ -120,10 +120,29 @@ void main() {
     // 平涂的 Nova（engine.celArt），图没好时 null
     const cel = (eng, rec, key, opts) => (rec?.ready ? eng.derive(rec, `cel:${key}`, img => E.celArt(img, opts)) : null);
     // 专门画的插画（assets/deskpet/nova/mv/*.png）到了就用它，没有就退回立绘裁切
-    const ILLUS_OPTS = Object.freeze({ crop: [0, 0, 1, 1], height: 1200, colours: 24 });
+    // 插画四周常留大片透明边：按 alpha 外框裁掉（缩小到 256 采样，算一次缓存在 rec 上）
+    const alphaBox = (rec) => {
+        if (rec.box) return rec.box;
+        const img = rec.img, n = 256;
+        const sw = Math.max(1, Math.round(n * img.width / Math.max(img.width, img.height)));
+        const sh = Math.max(1, Math.round(n * img.height / Math.max(img.width, img.height)));
+        const c = document.createElement('canvas'); c.width = sw; c.height = sh;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(img, 0, 0, sw, sh);
+        const d = g.getImageData(0, 0, sw, sh).data;
+        let x0 = sw, y0 = sh, x1 = -1, y1 = -1;
+        for (let y = 0; y < sh; y += 1) for (let x = 0; x < sw; x += 1) {
+            if (d[(y * sw + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+        rec.box = x1 < 0 ? [0, 0, 1, 1] : [Math.max(0, (x0 - 1) / sw), Math.max(0, (y0 - 1) / sh), Math.min(1, (x1 + 2) / sw), Math.min(1, (y1 + 2) / sh)];
+        return rec.box;
+    };
     const figure = (ctx, eng, key, fbKey, fbOpts) => {
         const il = ctx.art?.[key];
-        if (il?.ready) return { rec: il, key: `il:${key}`, opts: ILLUS_OPTS, art: cel(eng, il, `il:${key}`, ILLUS_OPTS) };
+        if (il?.ready) {
+            const opts = { crop: alphaBox(il), height: 1200, colours: 24 };
+            return { rec: il, key: `il:${key}`, opts, art: cel(eng, il, `il:${key}`, opts) };
+        }
         const rec = ctx.art?.maid;
         return { rec, key: fbKey, opts: fbOpts, art: cel(eng, rec, fbKey, fbOpts) };
     };
@@ -527,6 +546,15 @@ void main() {
                 const poster = f.entry.variant === 1;
                 // 底层巨字：这句的重词，出血到画外，透明度很低，慢慢漂
                 if (line && words.length) ghostWord(a, line, f, W, H);
+                // 左对齐那版：右边飞起来的 Nova（插画在才画）
+                if (poster && ctx.art?.flyFull?.ready) {
+                    const fly = figure(ctx, eng, 'flyFull', 'full', FULL).art;
+                    if (fly) {
+                        const h = H * 0.86, w = h * fly.w / fly.h;
+                        const rise = prog(f.lt, 0, Math.max(2, f.entry.end - f.entry.start), ease.outCubic);
+                        drawCel(a, b, fly, W * 0.74 - w / 2, H * 0.12 + (1 - rise) * H * 0.1 + Math.sin(t * 0.8) * 6, w, h, { glow: 0.7 });
+                    }
+                }
                 if (line && words.length) {
                     const key = keyWord(line);
                     const upper = isLatin(line.fullText);
