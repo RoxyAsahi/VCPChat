@@ -115,90 +115,215 @@ void main() {
         uGlowR: { value: 600 }, uT: { value: 0 }, uGrid: { value: 1 }, uPulse: { value: 0 }
     });
 
-    /* ───────────── 片头 title ───────────── */
+    /* ───────────── 平涂人物、排版小件 ───────────── */
+
+    // 平涂的 Nova（engine.celArt），图没好时 null
+    const cel = (eng, rec, key, opts) => (rec?.ready ? eng.derive(rec, `cel:${key}`, img => E.celArt(img, opts)) : null);
+    // 专门画的插画（assets/deskpet/nova/mv/*.png）到了就用它，没有就退回立绘裁切
+    const ILLUS_OPTS = Object.freeze({ crop: [0, 0, 1, 1], height: 1200, colours: 24 });
+    const figure = (ctx, eng, key, fbKey, fbOpts) => {
+        const il = ctx.art?.[key];
+        if (il?.ready) return { rec: il, key: `il:${key}`, opts: ILLUS_OPTS, art: cel(eng, il, `il:${key}`, ILLUS_OPTS) };
+        const rec = ctx.art?.maid;
+        return { rec, key: fbKey, opts: fbOpts, art: cel(eng, rec, fbKey, fbOpts) };
+    };
+    // 画平涂人物：外发光（模糊同形）先垫在人物后面，人物本身不加亮，颜色保持平涂原样
+    const drawCel = (a, b, art, x, y, w, h, { glow = 0.5, alpha = 1, tint = '#ffd2e4' } = {}) => {
+        if (!art) return;
+        const s = w / art.w, p = art.pad * s;
+        if (glow > 0) {
+            if (!art.tinted || art.tintKey !== tint) {
+                const c = document.createElement('canvas');
+                c.width = art.halo.width; c.height = art.halo.height;
+                const g = c.getContext('2d');
+                g.drawImage(art.halo, 0, 0);
+                g.globalCompositeOperation = 'source-in';
+                g.fillStyle = tint; g.fillRect(0, 0, c.width, c.height);
+                art.tinted = c; art.tintKey = tint;
+            }
+            a.save(); a.globalAlpha = glow * alpha; a.drawImage(art.tinted, x - p, y - p, w + p * 2, h + p * 2); a.restore();
+        }
+        a.save(); a.globalAlpha = alpha; a.drawImage(art.canvas, x, y, w, h); a.restore();
+        void b;
+    };
+
+    // 一排字按唱的进度逐字从空心变实心（没唱到的只有描边）
+    const typeWords = (a, words, t, x, y, { size, family = 'display', weight = 900, fill = rgba('bone', 1), outline = rgba('bone', 0.35), align = 'left', upper = true, pop = true } = {}) => {
+        a.save();
+        a.font = font(family, size, weight);
+        a.textAlign = 'left';
+        a.lineJoin = 'round';
+        const items = [];
+        words.forEach((w) => {
+            const gs = E.graphemes(display(w.text, upper));
+            const n = Math.max(1, gs.filter(g => g.trim()).length);
+            let k = 0;
+            gs.forEach((g) => {
+                const on = g.trim() ? w.start + (w.end - w.start) * (k / n) : w.start;
+                if (g.trim()) k += 1;
+                items.push({ g, on, wd: a.measureText(g).width });
+            });
+        });
+        const total = items.reduce((m, it) => m + it.wd, 0);
+        let px = align === 'center' ? x - total / 2 : align === 'right' ? x - total : x;
+        items.forEach((it) => {
+            if (it.g.trim()) {
+                const k = prog(t, it.on - 0.03, it.on + 0.09, ease.outCubic);
+                if (k > 0) {
+                    a.save();
+                    const sc = pop ? 1 + (1 - k) * 0.25 : 1;
+                    a.translate(px + it.wd / 2, y);
+                    a.scale(sc, sc);
+                    a.fillStyle = fill;
+                    a.globalAlpha = Math.min(1, 0.3 + k);
+                    a.fillText(it.g, -it.wd / 2, 0);
+                    a.restore();
+                } else {
+                    a.lineWidth = Math.max(1, size * 0.018);
+                    a.strokeStyle = outline;
+                    a.strokeText(it.g, px, y);
+                }
+            }
+            px += it.wd;
+        });
+        a.restore();
+        return total;
+    };
+    // 一句拆两排（按宽度对半），返回 [前半词, 后半词]
+    const splitRows = (a, line, size, family = 'display', upper = true) => {
+        const words = wordsOf(line);
+        a.font = font(family, size, 900);
+        const ws = words.map(w => a.measureText(display(w.text, upper)).width);
+        const total = ws.reduce((m, v) => m + v, 0);
+        let acc = 0, cut = words.length;
+        for (let i = 0; i < words.length; i += 1) { if (acc + ws[i] / 2 > total / 2 && i > 0) { cut = i; break; } acc += ws[i]; }
+        return [words.slice(0, cut), words.slice(cut)];
+    };
+    const rowsFit = (a, rows, maxW, maxSize, family = 'display', upper = true) => {
+        let size = maxSize;
+        rows.forEach((r) => {
+            const s = r.map(w => display(w.text, upper)).join('');
+            if (s) size = Math.min(size, fit(a, s, family, 900, maxW, maxSize, 28));
+        });
+        return size;
+    };
+
+    // 原版那种版式：左下「PLATE nn // 标签」+ 一行中文字幕，左上几行小字，四角细角标
+    const plateFrame = (a, f, W, H, { no, tag, accent = 'pink', caption = null, dark = true } = {}) => {
+        const ink = dark ? 'bone' : '#2a2630';
+        const line = f.line;
+        const cap = caption ?? (line ? (translationOf(line) || '') : '');
+        hud.cropMarks(a, W, H, { inset: 28, len: 14, colour: rgba(ink, 0.35) });
+        hud.label(a, `PLATE ${String(no ?? f.entry.index + 1).padStart(2, '0')}  //  ${tag}`, W * 0.035, H - 70, { size: 11, colour: rgba(accent, 0.9), weight: 600 });
+        if (cap) {
+            a.save(); a.font = font('sans', 17, 600); a.fillStyle = rgba(ink, 0.82);
+            a.fillText(fitStr(a, cap, W * 0.5), W * 0.035, H - 44); a.restore();
+        }
+        const top = [`${String(f.track.title || 'UNTITLED').toUpperCase().slice(0, 40)}  //  ${String(f.track.artist || 'NOVA').toUpperCase().slice(0, 24)}`,
+            `SEQ ${String(f.entry.index).padStart(3, '0')}  ·  ${String(f.entry.kind).toUpperCase()}  ·  ${hud.timecode(f.t)}`];
+        top.forEach((s, i) => hud.label(a, s, W * 0.035, 52 + i * 16, { size: 10, colour: rgba(ink, 0.38) }));
+        hud.label(a, `${(f.t / Math.max(1, f.duration) * 100).toFixed(1)}%  //  VCP-MV`, W * 0.965, H - 44, { size: 10, align: 'right', colour: rgba(ink, 0.35) });
+    };
+
+    // 竖直上升的星光细线（原版人物镜里那种）
+    const starRain = (b, W, H, t, seed, { n = 40, colour = 'cyan', x0 = 0, x1 = 1 } = {}) => {
+        const R = rng(seed);
+        for (let i = 0; i < n; i += 1) {
+            const x = W * (x0 + (x1 - x0) * R()), sp = 40 + R() * 90, len = 30 + R() * 90, ph = R();
+            const y = H * 1.1 - ((t * sp + ph * H * 1.3) % (H * 1.3));
+            const g = b.createLinearGradient(x, y, x, y + len);
+            g.addColorStop(0, rgba(colour, 0.9)); g.addColorStop(1, rgba(colour, 0));
+            b.fillStyle = g; b.fillRect(x - 0.6, y, 1.2, len);
+            if (R() > 0.6) { b.fillStyle = rgba('bone', 0.9); b.fillRect(x - 1.2, y - 1.2, 2.4, 2.4); }
+        }
+    };
+
+    /* ───────────── 片头 title（线稿画出来 → 平涂上色，右边标题块） ───────────── */
 
     register('title', (ctx) => {
         const { eng } = ctx;
         const bg = nightBg(eng);
         return {
             render(f, out) {
-                const { W, H, t } = f;
-                bg.set({ uA: linear('#05060b'), uB: linear('#0b0e1c'), uGlow: linear('#103a55').map(v => v * 0.7), uGlowAt: [W * 0.3, H * 0.5], uGlowR: 640, uT: t, uGrid: 0.6, uPulse: f.audio.power }).render(out);
+                const { W, H, t, lt } = f;
+                bg.set({ uA: linear('#06060b'), uB: linear('#0a0a14'), uGlow: linear('#2a0f22').map(v => v * 0.8), uGlowAt: [W * 0.3, H * 0.45], uGlowR: 620, uT: t, uGrid: 0.35, uPulse: f.audio.power }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
-                const fadeIn = prog(f.lt, 0, 1.6, ease.inOutSine);
-                // Nova 的线稿从上往下画出来
-                const art = ctx.art?.maid && neon(eng, ctx.art.maid, 'bust', BUST, NEON_STOPS);
-                if (art) {
-                    const h = H * 0.86, w = h * art.w / art.h;
-                    const x = W * 0.08, y = H * 0.08 + (1 - fadeIn) * 20;
-                    const reveal = prog(f.lt, 0.3, 3.2, ease.inOutCubic);
-                    b.save();
-                    b.beginPath(); b.rect(x - 10, y - 10, w + 20, (h + 20) * reveal); b.clip();
-                    b.globalAlpha = 0.85;
-                    b.drawImage(art.tinted, x, y, w, h);
+                const fig = figure(ctx, eng, 'bustSide', 'bust', BUST);
+                const line = fig.rec && neon(eng, fig.rec, fig.key, fig.opts, [[0, '#7ef0ff'], [1, '#41e2ff']]);
+                const art = fig.art;
+                const dur = Math.max(4, f.entry.end - f.entry.start);
+                const draw = prog(lt, 0.4, Math.min(3.4, dur * 0.45), ease.inOutCubic);
+                const fill = prog(lt, Math.min(3.0, dur * 0.4), Math.min(4.6, dur * 0.6), ease.inOutSine);
+                const h = H * 0.86, w = art ? h * art.w / art.h : h * 0.6;
+                const x = W * 0.06, y = H * 0.1;
+                // 一颗流星划进来
+                const mk = prog(lt, 0, 1.6, ease.outCubic);
+                if (mk < 1) {
+                    const mx = lerp(W * 0.05, x + w * 0.7, mk), my = lerp(H * 0.2, H * 0.06, mk);
+                    b.strokeStyle = rgba('cyan', 0.8 * (1 - mk)); b.lineWidth = 2;
+                    b.beginPath(); b.moveTo(mx - 120, my + 40); b.quadraticCurveTo(mx - 50, my + 4, mx, my); b.stroke();
+                    b.fillStyle = rgba('pink', 1); b.beginPath(); b.arc(mx, my, 4, 0, Math.PI * 2); b.fill();
+                }
+                if (line && fill < 1) {
+                    b.save(); b.globalAlpha = 1 - fill;
+                    b.beginPath(); b.rect(x - 10, y - 10, w + 20, (h + 20) * draw); b.clip();
+                    b.drawImage(line.tinted, x, y, w, h);
                     b.restore();
-                    if (reveal < 1) {
-                        const sy = y + h * reveal;
-                        const grad = b.createLinearGradient(x, sy - 30, x, sy);
-                        grad.addColorStop(0, 'rgba(65,226,255,0)'); grad.addColorStop(1, 'rgba(126,240,255,0.9)');
-                        b.fillStyle = grad; b.fillRect(x, sy - 30, w, 31);
-                    }
                 }
-                // 标题
+                if (art && fill > 0) drawCel(a, b, art, x, y, w, h, { glow: 0.8, alpha: fill });
+                // 标题块
+                const tx = W * 0.56, maxW = W * 0.38;
+                const k1 = prog(lt, 1.0, 2.0);
+                hud.label(a, `PLATE 01  //  ${String(f.track.album || 'SINGLE').toUpperCase().slice(0, 30)}  //  VCP MUSIC VIDEO`, tx, H * 0.3, { size: 10, colour: rgba('bone', 0.45 * k1) });
                 const title = f.track.title || '未命名';
-                const artist = f.track.artist || '';
-                const tx = W * 0.52;
-                const maxW = W * 0.42;
-                const k1 = prog(f.lt, 0.8, 2.0);
+                a.save();
                 a.globalAlpha = k1;
-                const size = fit(a, title, 'sans', 900, maxW, 108, 36);
-                a.font = font('sans', size, 900);
+                const size = fit(a, title, 'serif', 700, maxW, 72, 30);
+                a.font = font('serif', size, 700);
                 a.fillStyle = rgba('bone', 1);
-                a.fillText(title, tx, H * 0.46 + (1 - k1) * 24);
-                const k2 = prog(f.lt, 1.4, 2.6);
-                a.globalAlpha = k2;
-                if (artist) {
-                    a.font = font('serif', 34, 400, 'italic');
-                    a.fillStyle = rgba('pink', 1);
-                    a.fillText(artist, tx + 2, H * 0.46 + size * 0.62);
+                a.fillText(title, tx, H * 0.3 + 18 + size);
+                a.restore();
+                const k2 = prog(lt, 1.6, 2.6);
+                const ay = H * 0.3 + 18 + size + 40;
+                if (f.track.artist) {
+                    a.save(); a.globalAlpha = k2; a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('pink', 1);
+                    a.fillText(fitStr(a, f.track.artist, maxW), tx + 2, ay); a.restore();
                 }
-                a.globalAlpha = k2 * 0.9;
-                hud.rule(a, tx, H * 0.46 + size * 0.62 + 34, tx + maxW * ease.outCubic(k2), rgba('bone', 0.3));
-                const meta = [
-                    ['TRACK', f.track.album || '—'],
-                    ['LENGTH', hud.timecode(f.duration).slice(0, 5)],
-                    ['RENDER', 'REALTIME / WEBGL'],
-                    ['LYRICS', `${f.lines.length} LINES`]
-                ];
-                meta.forEach(([k, v], i) => {
-                    const y = H * 0.46 + size * 0.62 + 72 + i * 24;
-                    const kk = prog(f.lt, 1.8 + i * 0.12, 2.4 + i * 0.12);
-                    a.globalAlpha = kk;
-                    hud.label(a, k, tx, y, { size: 13, colour: rgba('dim', 0.9) });
-                    hud.label(a, String(v).slice(0, 40), tx + 110, y, { size: 13, colour: rgba('bone', 0.75) });
+                hud.rule(a, tx, ay + 22, tx + maxW * ease.outCubic(k2), rgba('bone', 0.25));
+                const meta = [['VOCALS', f.track.artist || '—'], ['SYSTEM', `LENGTH ${hud.timecode(f.duration).slice(0, 5)}  ·  ${f.lines.length} LINES`], ['ROUTE', 'VCP  →  STAGE  →  MV']];
+                meta.forEach(([kk, v], i) => {
+                    const yy = ay + 52 + i * 18;
+                    const k3 = prog(lt, 2.0 + i * 0.1, 2.5 + i * 0.1);
+                    hud.label(a, kk, tx, yy, { size: 10, colour: rgba('dim', 0.9 * k3) });
+                    hud.label(a, String(v).slice(0, 48), tx + 70, yy, { size: 10, colour: rgba('bone', 0.7 * k3) });
                 });
-                a.globalAlpha = fadeIn;
-                hud.cropMarks(a, W, H);
-                hud.label(a, 'VCP MUSIC  ·  MUSIC VIDEO', 60, 74, { size: 13, colour: rgba('bone', 0.55) });
-                hud.label(a, hud.timecode(f.t), W - 60, 74, { size: 13, align: 'right', colour: rgba('bone', 0.55) });
-                // 一颗沿底线跑的火花
-                const sx = lerp(tx, tx + maxW, (f.lt * 0.18) % 1);
-                const sy = H * 0.46 + size * 0.62 + 34;
-                b.globalAlpha = k2;
-                const sg = b.createRadialGradient(sx, sy, 0, sx, sy, 16);
-                sg.addColorStop(0, 'rgba(255,255,255,1)'); sg.addColorStop(0.3, 'rgba(255,90,155,0.8)'); sg.addColorStop(1, 'rgba(255,90,155,0)');
-                b.fillStyle = sg; b.fillRect(sx - 16, sy - 16, 32, 32);
+                // 小波形
+                const wy = ay + 128, k4 = prog(lt, 2.4, 3.2);
+                hud.label(a, '♪ vcp_signal  //  live', tx, wy - 8, { size: 10, colour: rgba('cyan', 0.7 * k4) });
+                a.strokeStyle = rgba('bone', 0.5 * k4); a.lineWidth = 1.2; a.beginPath();
+                for (let i = 0; i <= 120; i += 1) {
+                    const u = i / 120;
+                    const v = Math.sin(u * 30 + t * 3) * Math.sin(u * 7 - t) * (8 + f.audio.power * 18) * Math.sin(Math.PI * u);
+                    (i ? a.lineTo : a.moveTo).call(a, tx + 150 + u * (maxW - 150), wy + v);
+                }
+                a.stroke();
+                // 数据表
+                const rows = ['LAYER  CHN  HUE  STATUS', 'NV-01  0x41E2FF  CYAN  ACTIVE', 'NV-02  0xFF5A9B  PINK  ACTIVE', 'NV-03  0xEFE8DC  BONE  STANDBY'];
+                rows.forEach((r, i) => hud.label(a, r, tx, wy + 40 + i * 15, { size: 10, colour: i && i < 3 ? rgba('pink', 0.75 * k4) : rgba('bone', 0.4 * k4) }));
+                plateFrame(a, f, W, H, { no: 1, tag: 'OPENING TITLE', caption: f.track.title || '' });
                 eng.comp(la.upload(), out);
-                eng.comp(lb.upload(), out, { mode: 'add', gain: 2.2 });
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.6 });
                 const end = f.entry.end - f.t;
-                return { bloom: 0.7, fade: 1 - prog(f.lt, 0, 1.2) + (end < 0.4 ? (0.4 - end) * 0.5 : 0), vignette: 0.6 };
+                return { bloom: 0.7, threshold: 1.05, halation: 0.15, fade: 1 - prog(lt, 0, 1.0) + (end < 0.4 ? (0.4 - end) * 0.5 : 0), vignette: 0.55 };
             }
         };
     });
 
-    /* ───────────── 霓虹线稿 portrait ───────────── */
+    /* ───────────── 平涂人物 + 大字 portrait ─────────────
+     * 变体 0/2：人物在右，左边两排大字逐字由空心变实心（第二排换色），星光细线往上飘。
+     * 变体 1：人物放进圆框，右边三排大字（骨白 / 青 / 粉）。 */
 
     register('portrait', (ctx) => {
         const { eng } = ctx;
@@ -206,106 +331,72 @@ void main() {
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
-                const flip = f.entry.variant === 1;
-                const figW = H * 0.9 * (ctx.art?.maid?.ready ? 1 : 1);
-                const figX = flip ? W - figW - W * 0.03 : W * 0.04;
+                const ring = f.entry.variant === 1;
                 const impact = f.audio.impact;
-                bg.set({
-                    uA: linear('#06070d'), uB: linear('#0c1024'), uGlow: linear(flip ? '#3a1030' : '#0d3550'),
-                    uGlowAt: [figX + H * 0.32, H * 0.42], uGlowR: 560, uT: t, uGrid: 1, uPulse: Math.min(1, f.audio.power * 1.2 + impact)
-                }).render(out);
+                bg.set({ uA: linear('#05060b'), uB: linear('#0a0c18'), uGlow: linear(ring ? '#16304a' : '#2a0f2a'), uGlowAt: [ring ? W * 0.3 : W * 0.74, H * 0.45], uGlowR: 600, uT: t, uGrid: 0.5, uPulse: Math.min(1, f.audio.power + impact) }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
-                // 人物
-                const rec = ctx.art?.maid;
-                const art = rec && neon(eng, rec, 'bust', BUST, NEON_STOPS);
-                const fill = rec && solid(eng, rec, 'bust', '#0a0e1c', BUST);
-                const h = H * 0.9, w = art ? h * art.w / art.h : h;
-                const push = 1 + 0.035 * f.p;
-                const x = figX - (w * (push - 1)) / 2 + Math.sin(t * 0.4) * 4;
-                const y = H * 0.1 + (1 - prog(lt, 0, 0.8)) * 16;
-                const reveal = prog(lt, 0.0, 1.1, ease.inOutCubic);
-                // 头后的圆环 HUD
-                const cx = x + w * 0.5, cy = y + h * 0.34, R = h * 0.36;
-                b.save();
-                b.translate(cx, cy);
-                b.lineWidth = 1.5;
-                b.strokeStyle = rgba('cyan', 0.55);
-                b.beginPath(); b.arc(0, 0, R, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * reveal); b.stroke();
-                b.rotate(t * 0.12);
-                b.strokeStyle = rgba('pink', 0.5);
-                b.lineWidth = 3;
-                for (let i = 0; i < 3; i += 1) { b.beginPath(); b.arc(0, 0, R * 1.06, i * 2.1, i * 2.1 + 0.5 * reveal); b.stroke(); }
-                b.rotate(-t * 0.3);
-                b.strokeStyle = rgba('cyan', 0.35);
-                b.lineWidth = 1;
-                for (let i = 0; i < 72; i += 1) {
-                    const ang = i / 72 * Math.PI * 2;
-                    const l = i % 6 === 0 ? 14 : 6;
-                    b.beginPath(); b.moveTo(Math.cos(ang) * R * 0.92, Math.sin(ang) * R * 0.92); b.lineTo(Math.cos(ang) * (R * 0.92 - l), Math.sin(ang) * (R * 0.92 - l)); b.stroke();
-                }
-                b.restore();
-                if (art) {
-                    a.save(); a.globalAlpha = 0.92; a.drawImage(fill.canvas, x, y, w * push, h * push); a.restore();
-                    b.save();
-                    b.beginPath(); b.rect(x - 4, y - 4, w * push + 8, (h * push + 8) * reveal); b.clip();
-                    b.drawImage(art.tinted, x, y, w * push, h * push);
-                    b.restore();
-                    if (reveal < 1) {
-                        const sy = y + h * push * reveal;
-                        b.fillStyle = rgba('cyan', 0.8); b.fillRect(x, sy - 1.5, w * push, 3);
-                    }
-                }
-                // 歌词
-                const tx = flip ? W * 0.07 : Math.max(W * 0.5, figX + w * 0.92);
-                const maxW = flip ? Math.min(W * 0.45, figX - W * 0.1) : W * 0.93 - tx;
+                const art = figure(ctx, eng, ring ? 'bustFront' : 'bustSide', 'bust', BUST).art;
+                const enter = prog(lt, 0, 0.7, ease.outCubic);
                 const line = f.line;
-                const k = lineIn(f, line);
-                if (line) {
-                    const text = line.fullText;
-                    const upper = isLatin(text);
-                    const size = fit(a, display(text, upper), 'sans', 850, maxW, upper ? 92 : 84, 30);
-                    const lines = size <= 40 ? null : null;
-                    void lines;
-                    a.save();
-                    a.globalAlpha = k;
-                    const ly = H * 0.54 + (1 - k) * 30;
-                    drawLine(a, line, t, tx, ly, { size, weight: 850, upper, key: keyWord(line) });
-                    const tr = translationOf(line);
-                    if (tr) {
-                        a.font = font('sans', 24, 500);
-                        a.fillStyle = rgba('bone', 0.62);
-                        wrap(a, tr, maxW).slice(0, 2).forEach((s, i) => a.fillText(s, tx + 2, ly + 58 + i * 32));
+                const upper = line && isLatin(line.fullText);
+                if (!ring) {
+                    starRain(b, W, H, t, f.entry.index * 13 + 1, { n: 46, x0: 0.05, x1: 0.95 });
+                    const h = H * 0.94, w = art ? h * art.w / art.h : h * 0.6;
+                    const x = W - w - W * 0.02 + (1 - enter) * 60 + Math.sin(t * 0.3) * 4, y = H * 0.08 + f.p * 10;
+                    // 一道弧形流光掠过人物头顶
+                    const sk = prog(lt, 0.1, 1.4, ease.inOutSine);
+                    b.strokeStyle = rgba('cyan', 0.7 * (1 - Math.abs(sk - 0.5) * 1.6)); b.lineWidth = 2;
+                    b.beginPath(); b.moveTo(W * 0.42, H * 0.32); b.quadraticCurveTo(W * 0.62, H * 0.02, W * (0.6 + 0.35 * sk), H * 0.1); b.stroke();
+                    drawCel(a, b, art, x, y, w, h, { glow: 0.8 });
+                    if (line) {
+                        const rows = splitRows(a, line, 120, 'display', upper);
+                        const size = rowsFit(a, rows, W * 0.5, upper ? 120 : 110, 'display', upper);
+                        const tx = W * 0.07, ty = H * 0.48;
+                        hud.label(a, f.entry.kind === 'chorus' ? 'NOW FLYING' : 'NOW PLAYING', tx + 4, ty - size * 1.05, { size: 11, colour: rgba('bone', 0.6), weight: 600 });
+                        typeWords(a, rows[0], t, tx, ty, { size, upper, fill: rgba('bone', 1), outline: rgba('bone', 0.3) });
+                        if (rows[1].length) typeWords(a, rows[1], t, tx, ty + size * 0.98, { size, upper, fill: rgba('cyan', 1), outline: rgba('cyan', 0.3) });
+                        hud.label(a, `L.${String(line.index + 1).padStart(3, '0')}  //  ${hud.timecode(line.startTime)}  //  SIGNAL ${(80 + f.audio.power * 20).toFixed(1)}`, tx + 4, ty + size * (rows[1].length ? 1.98 : 1) + 18, { size: 10, colour: rgba('bone', 0.4) });
                     }
-                    a.restore();
-                    // 上一句（小、暗）
-                    if (f.prev && f.prev !== line && f.prev.endTime > t - 6) {
-                        const kp = 1 - prog(t, line.startTime + 0.2, line.startTime + 0.9);
-                        a.save(); a.globalAlpha = 0.4 * Math.max(kp, 0.35);
-                        a.font = font('sans', 26, 600);
-                        a.fillStyle = rgba('bone', 1);
-                        a.fillText(fitStr(a, display(f.prev.fullText, isLatin(f.prev.fullText)), maxW), tx, H * 0.54 - size - 24);
+                } else {
+                    // 圆框人物
+                    const cx = W * 0.3, cy = H * 0.5, R = H * 0.34;
+                    const rk = prog(lt, 0, 0.9, ease.inOutCubic);
+                    b.strokeStyle = rgba('cyan', 0.75); b.lineWidth = 2;
+                    b.beginPath(); b.arc(cx, cy, R, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * rk); b.stroke();
+                    b.strokeStyle = rgba('pink', 0.6); b.lineWidth = 1;
+                    b.beginPath(); b.arc(cx, cy, R * 1.08, t * 0.2, t * 0.2 + Math.PI * 1.2 * rk); b.stroke();
+                    for (let i = 0; i < 60; i += 1) {
+                        const an = i / 60 * Math.PI * 2 - t * 0.05;
+                        const l = i % 5 ? 5 : 12;
+                        a.strokeStyle = rgba('bone', 0.3); a.lineWidth = 1;
+                        a.beginPath(); a.moveTo(cx + Math.cos(an) * (R * 1.14), cy + Math.sin(an) * (R * 1.14)); a.lineTo(cx + Math.cos(an) * (R * 1.14 + l), cy + Math.sin(an) * (R * 1.14 + l)); a.stroke();
+                    }
+                    if (art) {
+                        const h = R * 2.5, w = h * art.w / art.h;
+                        a.save(); a.beginPath(); a.arc(cx, cy, R - 4, 0, Math.PI * 2); a.clip();
+                        a.fillStyle = 'rgba(10,12,22,0.9)'; a.fillRect(cx - R, cy - R, R * 2, R * 2);
+                        a.drawImage(art.canvas, cx - w / 2 + (1 - enter) * 30, cy - R * 0.92, w, h);
                         a.restore();
                     }
-                    // 句进度
-                    const lp = clamp((t - line.startTime) / Math.max(0.3, line.endTime - line.startTime));
-                    hud.rule(a, tx, H * 0.54 + 110, tx + maxW, rgba('bone', 0.14));
-                    hud.rule(a, tx, H * 0.54 + 110, tx + maxW * lp, rgba('cyan', 0.85), 2);
+                    [[cx - R, cy - R - 30], [cx + R, cy + R + 30]].forEach(([px, py]) => hud.cross(a, px, py, 8, rgba('bone', 0.5)));
+                    if (line) {
+                        const tx = W * 0.58;
+                        const words = wordsOf(line);
+                        const third = Math.ceil(words.length / 3);
+                        const rows = [words.slice(0, third), words.slice(third, third * 2), words.slice(third * 2)].filter(r => r.length);
+                        const size = rowsFit(a, rows, W * 0.37, upper ? 64 : 68, 'display', upper);
+                        const cols = [['bone', 1], ['cyan', 1], ['pink', 1]];
+                        hud.label(a, 'OPTICAL LOCK ENGAGED  //  HOLD THIS LINE', tx, H * 0.5 - size * rows.length * 0.55 - 14, { size: 10, colour: rgba('bone', 0.5) });
+                        rows.forEach((r, i) => typeWords(a, r, t, tx, H * 0.5 - size * rows.length * 0.55 + size * (i + 0.95), { size, upper, fill: rgba(cols[i][0], 1), outline: rgba(cols[i][0], 0.28) }));
+                        hud.label(a, `DEPARTURE ANGLE  ${(line.index * 7.3 % 90).toFixed(1)}°   //   GAZE ${(100 - f.p * 100).toFixed(0)}%`, tx, H * 0.5 + size * rows.length * 0.5 + 24, { size: 10, colour: rgba('pink', 0.7) });
+                    }
                 }
-                // HUD
-                hud.cropMarks(a, W, H);
-                const sec = `${String(f.entry.kind).toUpperCase()}  ${String(f.entry.section + 1).padStart(2, '0')}`;
-                hud.label(a, sec, tx, H * 0.26, { size: 14, colour: rgba('cyan', 0.9), weight: 600 });
-                hud.label(a, `LINE ${String((line?.index ?? 0) + 1).padStart(3, '0')} / ${String(f.lines.length).padStart(3, '0')}`, tx, H * 0.26 + 22, { size: 12, colour: rgba('bone', 0.45) });
-                hud.rule(a, tx, H * 0.26 + 36, tx + 180 * prog(lt, 0.1, 0.8), rgba('bone', 0.3));
-                hud.label(a, `${f.track.title || ''}${f.track.artist ? `  —  ${f.track.artist}` : ''}`.slice(0, 60), 60, H - 52, { size: 12, colour: rgba('bone', 0.45) });
-                hud.label(a, hud.timecode(t), W - 60, 74, { size: 13, align: 'right', colour: rgba('bone', 0.55) });
-                hud.label(a, 'NOVA / VCP', 60, 74, { size: 13, colour: rgba('bone', 0.55) });
-                hud.barcode(a, W - 220, H - 70, 160, 20, f.entry.index + 7, rgba('bone', 0.35));
+                plateFrame(a, f, W, H, { tag: ring ? 'OPTICAL LOCK' : 'NOW FLYING', accent: ring ? 'cyan' : 'pink' });
                 eng.comp(la.upload(), out);
-                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.5 + impact * 1.2 });
-                return { bloom: 0.55, halation: 0.14, ca: 0.25 + impact * 1.2, vignette: 0.55 };
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.4 + impact });
+                return { bloom: 0.6, threshold: 1.05, halation: 0.12, ca: 0.2 + impact * 0.8, vignette: 0.55 };
             }
         };
     });
@@ -685,6 +776,6 @@ void main() {
 
     global.MusicStageMvPlates = Object.freeze({
         register, registry, get: id => registry.get(id),
-        util: Object.freeze({ drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
+        util: Object.freeze({ cel, figure, drawCel, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
     });
 })(window);

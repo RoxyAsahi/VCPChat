@@ -23,7 +23,16 @@
     const RATIO = Object.freeze({ 'energy-saving': 1, standard: 1.5, ultimate: 2 });
     const ART = Object.freeze({
         maid: '../assets/deskpet/nova/maid/portrait.png',
-        chibi: '../assets/deskpet/nova/chibi/portrait.happy.png'
+        chibi: '../assets/deskpet/nova/chibi/portrait.happy.png',
+        // 映画专用插画（可选；没有就用立绘裁切）
+        bustSide: '../assets/deskpet/nova/mv/bust-side.png',
+        bustFront: '../assets/deskpet/nova/mv/bust-front.png',
+        standFull: '../assets/deskpet/nova/mv/stand-full.png',
+        flyFull: '../assets/deskpet/nova/mv/fly-full.png',
+        runFull: '../assets/deskpet/nova/mv/run-full.png',
+        touchSnow: '../assets/deskpet/nova/mv/touch-snow.png',
+        withCat: '../assets/deskpet/nova/mv/with-cat.png',
+        city: '../assets/deskpet/nova/mv/bg-city.png'
     });
 
     // 同一套核心的两个舞台：只差分镜库（mv-director.js 的 STYLES）
@@ -112,7 +121,7 @@
         const still = Utils.createStillGate();
         const onset = Runtime.createAudioOnset();
         const plates = new Map();
-        const art = { maid: null, chibi: null };
+        const art = Object.fromEntries(Object.keys(ART).map(k => [k, null]));
         // Q 版表情图按需加载
         const CHIBI = expr => `../assets/deskpet/nova/chibi/portrait.${expr}.png`;
         const ctx = {

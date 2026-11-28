@@ -8,176 +8,326 @@
     const E = global.MusicStageMvEngine;
     const P = global.MusicStageMvPlates;
     const { clamp, lerp, ease, prog, rgba, font, hud, wordsOf, fit, isLatin, linear } = E;
-    const { drawLine, keyWord, lineIn, translationOf, display, fitStr, neon, solid, FULL } = P.util;
+    const { drawLine, keyWord, lineIn, translationOf, display, fitStr } = P.util;
 
-    /* ───────────── 3D 水晶 crystal ───────────── */
+    /* ───────────── 3D 水晶 crystal（刻纹八面体 + 绳纹圆环 + 小八面体 + 右上 HUD 框） ───────────── */
+
+    // 刻纹：每个面一组细条纹（方向随面变），亮条银白、暗条近黑，边缘粉色菲涅尔
+    const STRIPE_VS = `
+varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec3 vFN;
+void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vL = position; vFN = normal;
+    vN = normalize(mat3(modelMatrix) * normal);
+    vV = normalize(cameraPosition - wp.xyz);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
+    const STRIPE_FS = `
+uniform float uFreq; uniform vec3 uPink; uniform vec3 uCyan; uniform float uPulse;
+varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec3 vFN;
+void main() {
+    vec3 n = normalize(vN);
+    vec3 fn = normalize(vFN);
+    vec3 dir = normalize(cross(fn, normalize(vec3(0.31, 1.0, 0.17) + fn.zxy * 0.6)));
+    float s = sin(dot(vL, dir) * uFreq);
+    float aa = fwidth(dot(vL, dir) * uFreq) * 1.2;
+    float m = smoothstep(-aa, aa, s - 0.1);
+    vec3 L1 = normalize(vec3(-0.5, 0.8, 0.6)), L2 = normalize(vec3(0.8, -0.2, 0.4));
+    float d1 = max(dot(n, L1), 0.0), d2 = max(dot(n, L2), 0.0);
+    float fr = pow(1.0 - max(dot(n, vV), 0.0), 3.0);
+    vec3 silver = vec3(0.78, 0.76, 0.80) * (0.35 + 0.75 * d1) + uCyan * d2 * 0.25;
+    vec3 col = mix(vec3(0.03, 0.025, 0.035), silver, m);
+    col += uPink * fr * (1.4 + uPulse) * (0.4 + 0.6 * m);
+    float spec = pow(max(dot(reflect(-L1, n), vV), 0.0), 30.0);
+    col += vec3(1.0, 0.92, 0.96) * spec * m * 1.6;
+    gl_FragColor = vec4(col, 1.0);
+}`;
+    // 绳纹圆环：沿环身斜着走的细纹
+    const ROPE_FS = `
+uniform vec3 uPink; uniform float uT; uniform float uPulse;
+varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+void main() {
+    vec3 n = normalize(vN);
+    float u = vUv.x * 1100.0 + vUv.y * 6.2831 * 2.0 - uT * 2.0;
+    float aa = fwidth(u) * 1.2;
+    float m = smoothstep(-aa, aa, sin(u) - 0.05);
+    vec3 L1 = normalize(vec3(-0.5, 0.8, 0.6));
+    float d1 = max(dot(n, L1), 0.0);
+    float fr = pow(1.0 - max(dot(n, vV), 0.0), 2.5);
+    vec3 col = mix(vec3(0.04), vec3(0.86, 0.85, 0.88) * (0.3 + 0.8 * d1), m);
+    col += uPink * fr * (0.9 + uPulse);
+    gl_FragColor = vec4(col, 1.0);
+}`;
+    const ROPE_VS = `
+varying vec3 vN; varying vec3 vV; varying vec2 vUv;
+void main() {
+    vec4 wp = modelMatrix * vec4(position, 1.0);
+    vUv = uv;
+    vN = normalize(mat3(modelMatrix) * normal);
+    vV = normalize(cameraPosition - wp.xyz);
+    gl_Position = projectionMatrix * viewMatrix * wp;
+}`;
 
     P.register('crystal', (ctx) => {
         const { eng } = ctx;
         const T = eng.T;
         const scene = new T.Scene();
-        const camera = new T.PerspectiveCamera(32, 16 / 9, 0.1, 100);
-        // 水晶：二十面体，平面法线
-        const gem = new T.IcosahedronGeometry(1.15, 0).toNonIndexed();
-        gem.computeVertexNormals();
-        const gemMat = new T.ShaderMaterial({
-            uniforms: { uT: { value: 0 }, uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uCyan: { value: new T.Vector3(...linear('#41e2ff')) }, uPulse: { value: 0 } },
-            vertexShader: `
-varying vec3 vN; varying vec3 vV; varying vec3 vW;
-void main() {
-    vec4 wp = modelMatrix * vec4(position, 1.0);
-    vW = wp.xyz;
-    vN = normalize(mat3(modelMatrix) * normal);
-    vV = normalize(cameraPosition - wp.xyz);
-    gl_Position = projectionMatrix * viewMatrix * wp;
-}`,
-            fragmentShader: `
-uniform float uT; uniform vec3 uPink; uniform vec3 uCyan; uniform float uPulse;
-varying vec3 vN; varying vec3 vV; varying vec3 vW;
-void main() {
-    vec3 n = normalize(vN);
-    float fr = pow(1.0 - max(dot(n, vV), 0.0), 2.5);
-    vec3 L1 = normalize(vec3(-0.6, 0.8, 0.5)), L2 = normalize(vec3(0.7, -0.3, 0.6));
-    float d1 = max(dot(n, L1), 0.0), d2 = max(dot(n, L2), 0.0);
-    // 每个面一个偏色（彩虹膜）
-    float h = fract(dot(n, vec3(12.9898, 78.233, 37.719)) * 0.1 + uT * 0.05);
-    vec3 film = 0.5 + 0.5 * cos(6.2831 * (h + vec3(0.0, 0.33, 0.67)));
-    vec3 base = mix(vec3(0.09, 0.05, 0.08), uPink * 0.6, d1 * 0.8) + uCyan * d2 * 0.35;
-    vec3 col = base + film * 0.15 + fr * mix(uPink, vec3(1.0), 0.4) * (1.6 + uPulse);
-    float spec = pow(max(dot(reflect(-L1, n), vV), 0.0), 40.0);
-    col += vec3(1.0, 0.95, 0.98) * spec * 3.0;
-    gl_FragColor = vec4(col, 1.0);
-}`
-        });
-        const gemMesh = new T.Mesh(gem, gemMat);
-        scene.add(gemMesh);
-        // 缎带：扭转的扁环
-        const SEG = 360;
-        const ribbonGeo = new T.BufferGeometry();
-        const pos = new Float32Array((SEG + 1) * 2 * 3);
-        const uvs = new Float32Array((SEG + 1) * 2 * 2);
-        const idx = [];
-        for (let i = 0; i <= SEG; i += 1) {
-            const a = i / SEG * Math.PI * 2;
-            const R = 2.05 + 0.12 * Math.sin(a * 3);
-            const tw = a * 1.5;
-            const nx = Math.cos(a), nz = Math.sin(a);
-            const off = 0.28;
-            for (let s = 0; s < 2; s += 1) {
-                const o = (s ? 1 : -1) * off;
-                const k = (i * 2 + s);
-                pos[k * 3] = nx * (R + o * Math.cos(tw));
-                pos[k * 3 + 1] = o * Math.sin(tw) + 0.25 * Math.sin(a * 2);
-                pos[k * 3 + 2] = nz * (R + o * Math.cos(tw));
-                uvs[k * 2] = i / SEG; uvs[k * 2 + 1] = s;
-            }
-            if (i < SEG) { const k = i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
-        }
-        ribbonGeo.setAttribute('position', new T.BufferAttribute(pos, 3));
-        ribbonGeo.setAttribute('uv', new T.BufferAttribute(uvs, 2));
-        ribbonGeo.setIndex(idx);
-        const ribbonMat = new T.ShaderMaterial({
-            side: T.DoubleSide, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-            uniforms: { uT: { value: 0 }, uCol: { value: new T.Vector3(...linear('#ff8fb8')) } },
-            vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-            fragmentShader: `
-uniform float uT; uniform vec3 uCol; varying vec2 vUv;
-void main() {
-    float stripes = 0.5 + 0.5 * sin((vUv.x * 900.0 + vUv.y * 6.0) - uT * 6.0);
-    stripes = smoothstep(0.3, 0.9, stripes);
-    float edge = smoothstep(0.0, 0.12, vUv.y) * smoothstep(1.0, 0.88, vUv.y);
-    float edgeLine = 1.0 - smoothstep(0.0, 0.05, min(vUv.y, 1.0 - vUv.y));
-    vec3 col = uCol * (0.25 + 0.75 * stripes) * edge * 0.55 + vec3(1.0, 0.8, 0.9) * edgeLine * 0.9;
-    gl_FragColor = vec4(col, 1.0);
-}`
-        });
-        const ribbon = new T.Mesh(ribbonGeo, ribbonMat);
-        scene.add(ribbon);
-        [gem, gemMat, ribbonGeo, ribbonMat].forEach(eng.track);
+        const camera = new T.PerspectiveCamera(34, 16 / 9, 0.1, 100);
+        const uni = () => ({ uFreq: { value: 150 }, uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uCyan: { value: new T.Vector3(...linear('#41e2ff')) }, uPulse: { value: 0 } });
+        const gemMat = new T.ShaderMaterial({ uniforms: uni(), vertexShader: STRIPE_VS, fragmentShader: STRIPE_FS, extensions: { derivatives: true } });
+        const smallMat = new T.ShaderMaterial({ uniforms: { ...uni(), uFreq: { value: 220 } }, vertexShader: STRIPE_VS, fragmentShader: STRIPE_FS, extensions: { derivatives: true } });
+        const gemGeo = new T.OctahedronGeometry(1.25, 0).toNonIndexed();
+        gemGeo.computeVertexNormals();
+        gemGeo.scale(1, 1.25, 1);
+        const gem = new T.Mesh(gemGeo, gemMat);
+        scene.add(gem);
+        const smallGeo = new T.OctahedronGeometry(0.26, 0).toNonIndexed();
+        smallGeo.computeVertexNormals();
+        const smalls = [];
+        for (let i = 0; i < 5; i += 1) { const m = new T.Mesh(smallGeo, smallMat); scene.add(m); smalls.push(m); }
+        const ropeMat = new T.ShaderMaterial({ uniforms: { uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uT: { value: 0 }, uPulse: { value: 0 } }, vertexShader: ROPE_VS, fragmentShader: ROPE_FS, extensions: { derivatives: true } });
+        const ringGeo1 = new T.TorusGeometry(2.45, 0.13, 20, 260);
+        const ringGeo2 = new T.TorusGeometry(2.05, 0.1, 18, 220);
+        const ring1 = new T.Mesh(ringGeo1, ropeMat);
+        const ring2 = new T.Mesh(ringGeo2, ropeMat);
+        scene.add(ring1); scene.add(ring2);
+        [gemGeo, gemMat, smallGeo, smallMat, ropeMat, ringGeo1, ringGeo2].forEach(eng.track);
         const bg = new eng.Pass(`
-uniform float uT; uniform vec3 uA; uniform vec3 uB;
+uniform vec2 uC;
 void main() {
     vec2 px = fragPx();
-    vec3 col = mix(uA, uB, vUv.y);
-    vec2 c = uRes / uScale * vec2(0.62, 0.5);
-    float r = length(px - c);
-    col += vec3(0.08, 0.02, 0.05) * exp(-r * r / 250000.0);
-    // 远处的细线环
-    float ring = abs(r - 430.0 - 8.0 * sin(uT * 0.5));
-    col += vec3(0.25, 0.08, 0.15) * (1.0 - smoothstep(0.0, 1.2, ring)) * 0.5;
+    vec3 col = vec3(0.016, 0.014, 0.02);
+    float r = length(px - uC);
+    col += vec3(0.035, 0.012, 0.025) * exp(-r * r / 180000.0);
     gl_FragColor = vec4(col, 1.0);
-}`, { uT: { value: 0 }, uA: { value: new T.Vector3() }, uB: { value: new T.Vector3() } });
+}`, { uC: { value: new T.Vector2() } });
 
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
                 const impact = f.audio.impact;
-                bg.set({ uT: t, uA: linear('#0a0710'), uB: linear('#16101c') }).render(out);
+                const v = f.entry.variant;
+                bg.set({ uC: [W * 0.55, H * 0.5] }).render(out);
                 camera.aspect = W / H;
-                // 让水晶在画面右边 62% 处
-                camera.setViewOffset(W, H, -W * 0.12, 0, W, H);
+                camera.setViewOffset(W, H, -W * 0.06, 0, W, H);
                 camera.updateProjectionMatrix();
-                const orbit = t * 0.12 + f.entry.variant * 1.3;
-                camera.position.set(Math.sin(orbit) * 7.2, 1.1 + Math.sin(t * 0.2) * 0.4, Math.cos(orbit) * 7.2);
+                const orbit = t * 0.1 + v * 1.7;
+                const push = prog(lt, 0, 2.5, ease.outCubic);
+                const dist = 8.6 - push * 1.2;
+                camera.position.set(Math.sin(orbit) * dist, 0.9 + Math.sin(t * 0.21) * 0.5, Math.cos(orbit) * dist);
                 camera.lookAt(0, 0, 0);
-                const spin = t * 0.45 + impact * 0.3;
-                gemMesh.rotation.set(spin * 0.6, spin, spin * 0.3);
+                const spin = t * 0.32;
+                gem.rotation.set(0.35 + Math.sin(t * 0.3) * 0.15, spin, 0.2);
                 const enter = prog(lt, 0, 0.9, ease.outBack);
-                gemMesh.scale.setScalar(0.4 + 0.6 * enter + impact * 0.08);
-                ribbon.rotation.set(0.45 + Math.sin(t * 0.3) * 0.12, t * 0.35, 0.25);
-                ribbon.scale.setScalar(0.9 + 0.1 * enter);
-                gemMat.uniforms.uT.value = t;
-                gemMat.uniforms.uPulse.value = impact * 2;
-                ribbonMat.uniforms.uT.value = t;
+                gem.scale.setScalar(0.5 + 0.5 * enter + impact * 0.06);
+                ring1.rotation.set(1.1 + Math.sin(t * 0.23) * 0.2, 0.3 + t * 0.18, 0.5);
+                ring2.rotation.set(0.2, -0.6 + Math.cos(t * 0.19) * 0.3, 1.25 + t * 0.12);
+                smalls.forEach((m, i) => {
+                    const a = t * (0.25 + i * 0.04) + i * 1.26;
+                    const r = 2.9 + (i % 2) * 0.6;
+                    m.position.set(Math.cos(a) * r, Math.sin(a * 1.3 + i) * 1.4, Math.sin(a) * r);
+                    m.rotation.set(t * 0.6 + i, t * 0.8, i);
+                    m.scale.setScalar((0.7 + (i % 3) * 0.35) * enter);
+                });
+                gemMat.uniforms.uPulse.value = impact * 1.5;
+                ropeMat.uniforms.uT.value = t;
+                ropeMat.uniforms.uPulse.value = impact;
                 eng.render3d(scene, camera, out);
                 camera.clearViewOffset();
-                // 文字：左下大字，前半骨白、后半粉
+
                 const [la] = eng.layers;
                 const a = la.clear();
+                // 右上 HUD 框：笑脸（有 Q 版图就放 Q 版）
+                const bx = W * 0.71, by = H * 0.12, bw = W * 0.12, bh = bw * 0.82;
+                const kb = prog(lt, 0.3, 0.9, ease.outCubic);
+                a.save();
+                a.globalAlpha = kb;
+                a.fillStyle = rgba('pink', 0.95); a.fillRect(bx, by - 16, bw * 0.38, 12);
+                a.font = font('mono', 9, 700); a.fillStyle = '#16060c'; a.fillText('SPECIMEN  ·  ' + (v + 1), bx + 5, by - 6.5);
+                a.strokeStyle = rgba('bone', 0.55); a.lineWidth = 1; a.strokeRect(bx, by, bw, bh);
+                const chibi = ctx.chibi?.(P.util.expressionOf(f.line));
+                if (chibi?.ready && v === 1) {
+                    a.save(); a.beginPath(); a.rect(bx + 1, by + 1, bw - 2, bh - 2); a.clip();
+                    a.fillStyle = rgba('pink', 0.85); a.fillRect(bx, by, bw, bh);
+                    const s = bh * 1.1; a.drawImage(chibi.img, bx + bw / 2 - s / 2, by + bh * 0.02, s, s);
+                    a.restore();
+                } else {
+                    const cx = bx + bw / 2, cy = by + bh / 2, r = bh * 0.3;
+                    a.strokeStyle = rgba('bone', 0.9); a.lineWidth = 2;
+                    a.beginPath(); a.arc(cx, cy, r, 0, Math.PI * 2); a.stroke();
+                    a.beginPath(); a.arc(cx, cy + r * 0.05, r * 0.55, 0.15 * Math.PI, 0.85 * Math.PI); a.stroke();
+                    const blink = (t % 3.2) < 0.12 ? 0.15 : 1;
+                    a.fillStyle = rgba('bone', 0.95);
+                    [-1, 1].forEach(sx => { a.beginPath(); a.ellipse(cx + sx * r * 0.33, cy - r * 0.22, r * 0.07, r * 0.13 * blink, 0, 0, Math.PI * 2); a.fill(); });
+                }
+                hud.label(a, 'UNIT ' + String(f.entry.index).padStart(2, '0') + '  ·  STABLE', bx + bw, by + bh + 14, { size: 9, align: 'right', colour: rgba('bone', 0.5) });
+                a.restore();
+                // 左侧小字栏
+                ['STAR-01', 'CRYSTALLINE', 'STAR-02', 'SMILE LOCK', 'STAR-03', 'WORLD: ON'].forEach((s, i) => {
+                    hud.label(a, s, W * 0.035, H * 0.2 + i * 14 + (i >> 1) * 8, { size: 9, colour: rgba(i % 2 ? 'bone' : 'pink', i % 2 ? 0.45 : 0.8) });
+                });
+                // 歌词：两排粗黑体，上排骨白实心、下排粉色描边→填色
                 const line = f.line;
                 if (line) {
                     const k = lineIn(f, line);
                     const upper = isLatin(line.fullText);
                     const maxW = W * 0.5;
-                    const words = wordsOf(line);
-                    const half = Math.ceil(words.length / 2);
-                    const l1 = words.slice(0, half).map(w => w.text).join('').trim();
-                    const l2 = words.slice(half).map(w => w.text).join('').trim();
-                    const s1 = fit(a, display(l1, upper), 'sans', 900, maxW, 110, 30);
-                    const s2 = fit(a, display(l2, upper), 'sans', 900, maxW, 110, 30);
-                    const size = Math.min(s1, s2 || s1);
-                    const x = W * 0.07, y = H * 0.56;
+                    const rows = P.util.splitRows(a, line, 100, 'display', upper);
+                    const size = P.util.rowsFit(a, rows, maxW, H * 0.12, 'display', upper);
+                    const x = W * 0.035, y = H * 0.62;
                     a.save();
                     a.globalAlpha = k;
-                    const ghostWords = words.map(w => ({ ...w }));
-                    void ghostWords;
-                    drawPart(a, words.slice(0, half), t, x, y, size, upper, 'bone');
-                    drawPart(a, words.slice(half), t, x, y + size * 1.02, size, upper, 'pink');
-                    const tr = translationOf(line);
-                    if (tr) { a.font = font('sans', 22, 500); a.fillStyle = rgba('bone', 0.55); a.fillText(fitStr(a, tr, maxW), x + 4, y + size * 1.02 + 44); }
+                    const nxt = f.next && f.next.text ? display(f.next.text, true).slice(0, 48) : '';
+                    hud.label(a, nxt ? 'NEXT · ' + nxt : 'LINE ' + String(line.index + 1).padStart(3, '0'), x + 2, y - size - 14, { size: 11, colour: rgba('cyan', 0.85) });
+                    P.util.typeWords(a, rows[0], t, x, y, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.4), upper });
+                    if (rows[1].length) P.util.typeWords(a, rows[1], t, x, y + size * 0.98, { size, fill: rgba('pink', 1), outline: rgba('pink', 0.55), upper });
                     a.restore();
                 }
-                hud.cropMarks(a, W, H, { colour: rgba('pink', 0.35) });
-                hud.label(a, 'SPECIMEN  /  CRYSTAL', 60, 74, { size: 13, colour: rgba('pink', 0.8) });
-                hud.label(a, hud.timecode(t), W - 60, 74, { size: 13, align: 'right', colour: rgba('bone', 0.5) });
-                hud.ticks(a, W * 0.07, H - 60, W * 0.07 + 300, 30, 5, rgba('bone', 0.25));
+                P.util.plateFrame(a, f, W, H, { tag: 'REFRACTION CHAMBER' });
                 eng.comp(la.upload(), out);
-                return { bloom: 0.8, halation: 0.2, ca: 0.3 + impact * 1.2, vignette: 0.6, threshold: 0.7 };
+                return { bloom: 0.35, halation: 0, ca: 0.2 + impact * 1.0, vignette: 0.6, threshold: 1.1 };
             }
         };
     });
 
-    const drawPart = (a, words, t, x, y, size, upper, colour) => {
-        a.font = font('sans', size, 900);
-        let px = x;
-        words.forEach((w) => {
-            const s = display(w.text, upper);
-            const k = prog(t, w.start - 0.1, w.start + 0.15);
-            a.fillStyle = rgba(colour, 0.18 + 0.82 * k);
-            a.fillText(s, px, y + (1 - k) * 12);
-            px += a.measureText(s).width;
-        });
-    };
+    /* ───────────── 黑洞 blackhole（吸积盘 + 光子环 + 歌词绕着盘转） ───────────── */
+
+    P.register('blackhole', (ctx) => {
+        const { eng } = ctx;
+        const T = eng.T;
+        const pass = new eng.Pass(`
+uniform float uT; uniform vec2 uC; uniform float uR; uniform float uTilt; uniform float uPulse;
+float disk(vec2 q, float a0) {
+    float rd = length(q);
+    float band = smoothstep(1.15, 1.35, rd) * (1.0 - smoothstep(1.9, 2.7, rd));
+    float ang = atan(q.y, q.x);
+    float streak = 0.55 + 0.45 * sin(ang * 23.0 + rd * 31.0 - uT * 1.7 + a0) * sin(ang * 7.0 - rd * 12.0 + uT * 0.6);
+    float inner = exp(-pow((rd - 1.3) / 0.08, 2.0));
+    return band * (0.45 + 0.55 * streak) + inner * 1.4;
+}
+void main() {
+    vec2 px = fragPx();
+    vec2 p = (px - uC) / uR;
+    float r = length(p);
+    vec3 col = vec3(0.008, 0.007, 0.012);
+    // 星点
+    vec2 sc = floor(px / 3.0);
+    float st = step(0.9965, hash12(sc));
+    col += vec3(0.8) * st * 0.6 * (1.0 - exp(-r * r * 0.3));
+    // 远处细圆
+    for (int i = 0; i < 4; i++) {
+        float fi = float(i);
+        float rr = 1.8 + fi * 0.62;
+        float arc = smoothstep(0.2, 0.6, sin(atan(p.y, p.x) + uT * (0.05 + fi * 0.03) + fi * 2.0) + 0.6);
+        col += vec3(0.45, 0.42, 0.46) * (1.0 - smoothstep(0.0, 0.006, abs(r - rr))) * 0.35 * arc;
+    }
+    vec3 hot = vec3(1.0, 0.92, 0.82), warm = vec3(1.0, 0.55, 0.22);
+    // 盘面（压扁的环）
+    float c = cos(uTilt), s = sin(uTilt);
+    vec2 pr = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
+    vec2 q = vec2(pr.x, pr.y / 0.2);
+    float dop = 0.65 + 0.55 * (-pr.x / max(0.3, length(q)));
+    float dk = disk(q, 0.0) * dop;
+    // 透镜弯过来的盘（光晕圈）
+    float lens = exp(-pow((r - 1.12) / 0.1, 2.0)) * (0.55 + 0.45 * (-p.y / max(r, 0.01)) * 0.6 + 0.2 * sin(atan(p.y, p.x) * 9.0 - uT));
+    float photon = exp(-pow((r - 1.02) / 0.012, 2.0));
+    float hole = smoothstep(1.0, 0.97, r);
+    vec3 back = mix(warm, hot, 0.5) * lens * 0.9 + hot * photon * 1.6;
+    col += back * (1.0 - hole);
+    col *= 1.0 - hole;
+    // 盘的前半（pr.y > 0）盖在洞上，后半被洞挡住
+    float front = step(0.0, pr.y);
+    float vis = mix(1.0 - hole, 1.0, front);
+    col += mix(warm, hot, clamp(dk - 0.6, 0.0, 1.0)) * dk * vis * (1.1 + uPulse * 0.6);
+    // 外圈暖光
+    col += warm * 0.06 * exp(-r * r * 0.35);
+    gl_FragColor = vec4(col, 1.0);
+}`, { uT: { value: 0 }, uC: { value: new T.Vector2() }, uR: { value: 300 }, uTilt: { value: 0 }, uPulse: { value: 0 } });
+
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const v = f.entry.variant;
+                const R = H * (0.25 + 0.03 * prog(lt, 0, 6, ease.inOutSine));
+                const cx = W * 0.5, cy = H * 0.5;
+                const tilt = -0.12 + (v % 2) * 0.22 + Math.sin(t * 0.1) * 0.03;
+                pass.set({ uT: t, uC: [cx, cy], uR: R, uTilt: tilt, uPulse: f.audio.impact }).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                // 两颗绕洞的小星：粉、青，各带一段轨迹
+                [['pink', 0.42, 0.0], ['cyan', 0.6, 2.4]].forEach(([c, rr, ph], i) => {
+                    const ang = t * (0.5 + i * 0.2) + ph;
+                    b.strokeStyle = rgba(c, 0.7); b.lineWidth = 1.5;
+                    b.beginPath(); b.ellipse(cx, cy, R * rr, R * rr * 0.75, 0.3, ang - 1.6, ang); b.stroke();
+                    const px = cx + Math.cos(0.3) * Math.cos(ang) * R * rr - Math.sin(0.3) * Math.sin(ang) * R * rr * 0.75;
+                    const py = cy + Math.sin(0.3) * Math.cos(ang) * R * rr + Math.cos(0.3) * Math.sin(ang) * R * rr * 0.75;
+                    const g = b.createRadialGradient(px, py, 0, px, py, 14);
+                    g.addColorStop(0, rgba('bone', 1)); g.addColorStop(0.3, rgba(c, 0.9)); g.addColorStop(1, rgba(c, 0));
+                    b.fillStyle = g; b.beginPath(); b.arc(px, py, 14, 0, Math.PI * 2); b.fill();
+                });
+                // 歌词沿盘面转：前半在洞前、后半被洞挡住
+                const line = f.line;
+                if (line) {
+                    const k = lineIn(f, line);
+                    const upper = isLatin(line.fullText);
+                    const text = display(line.fullText, upper);
+                    const unit = E.graphemes(text + '   ✦   ');
+                    const words = wordsOf(line);
+                    const rr = R * 1.62, sq = 0.2;
+                    const size = Math.round(R * 0.2);
+                    a.font = font('display', size, 900);
+                    const unitW = unit.reduce((m, g) => m + a.measureText(g).width, 0);
+                    const circ = Math.PI * 2 * rr;
+                    // 一句不够绕一圈就重复，绕满整圈
+                    const reps = Math.max(1, Math.floor(circ / Math.max(1, unitW)));
+                    const gs = Array.from({ length: reps }, () => unit).flat();
+                    const scale = circ / (unitW * reps);
+                    let acc = 0;
+                    const ct = Math.cos(tilt), st = Math.sin(tilt);
+                    const sungAt = (gj) => {
+                        const gi = gj % unit.length;
+                        let idx = 0;
+                        for (const w of words) {
+                            const n = E.graphemes(display(w.text, upper)).length;
+                            if (gi < idx + n) return w.start + (w.end - w.start) * ((gi - idx) / Math.max(1, n));
+                            idx += n;
+                        }
+                        return Infinity;
+                    };
+                    gs.forEach((g, gi) => {
+                        const wd = a.measureText(g).width * scale;
+                        const th = -t * 0.22 + (acc + wd / 2) / rr + Math.PI * 0.5;
+                        acc += wd;
+                        if (!g.trim()) return;
+                        const ex = Math.cos(th) * rr, ey = Math.sin(th) * rr * sq;
+                        const x = cx + ct * ex - st * ey, y = cy + st * ex + ct * ey;
+                        const front = Math.sin(th) > 0;
+                        if (!front && Math.hypot(x - cx, y - cy) < R * 1.02) return;
+                        const on = prog(t, sungAt(gi) - 0.05, sungAt(gi) + 0.1);
+                        const depth = 0.55 + 0.45 * Math.sin(th);
+                        const c = b;
+                        c.save();
+                        c.translate(x, y);
+                        c.rotate(Math.atan2(Math.cos(th) * rr * sq, -Math.sin(th) * rr) + tilt + Math.PI);
+                        c.scale(scale, scale * (0.45 + 0.35 * Math.abs(Math.sin(th))));
+                        c.font = font('display', size, 900);
+                        c.textAlign = 'center';
+                        c.globalAlpha = k * depth;
+                        c.fillStyle = on > 0 ? rgba('#ffd9a6', 0.35 + 0.65 * on) : rgba('#ffb070', 0.22);
+                        c.fillText(g, 0, size * 0.35);
+                        c.restore();
+                    });
+                }
+                hud.label(a, 'SCHWARZSCHILD RADIUS  ·  ' + (R / H * 10).toFixed(2) + ' AU', W * 0.965, 52, { size: 10, align: 'right', colour: rgba('gold', 0.7) });
+                hud.label(a, 'ACCRETION FLOW  ·  ' + (2.4 + f.audio.power).toFixed(2) + ' C', W * 0.965, 68, { size: 10, align: 'right', colour: rgba('bone', 0.4) });
+                P.util.plateFrame(a, f, W, H, { tag: 'GRAVITATIONAL VEIL', accent: 'gold' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.6 });
+                return { bloom: 0.5, halation: 0.04, ca: 0.2 + f.audio.impact * 0.8, vignette: 0.6, threshold: 1.0 };
+            }
+        };
+    });
 
     /* ───────────── 线框隧道 tunnel ───────────── */
 
@@ -186,30 +336,27 @@ void main() {
         const T = eng.T;
         const scene = new T.Scene();
         const camera = new T.PerspectiveCamera(60, 16 / 9, 0.05, 200);
-        // 喇叭口曲面：r(z) = 0.6 + 9 / (z + 1.2)，沿 z 往里收
-        const RINGS = 90, SPOKES = 64, DEPTH = 60;
+        // 方形长廊：每隔一段一个矩形框，四壁再拉纵向线
+        const RINGS = 90, SPOKES = 48, DEPTH = 60;
         const verts = [];
-        const rAt = z => 0.6 + 9 / (z + 1.2);
+        const HW = 2.6, HH = 1.6;
+        const at = (a) => { const c = Math.cos(a), si = Math.sin(a); const k = 1 / Math.max(Math.abs(c) / HW, Math.abs(si) / HH); return [c * k, si * k]; };
         for (let i = 0; i < RINGS; i += 1) {
             const z = i / RINGS * DEPTH;
             for (let j = 0; j < SPOKES; j += 1) {
-                const a0 = j / SPOKES * Math.PI * 2, a1 = (j + 1) / SPOKES * Math.PI * 2;
-                const r = rAt(z);
-                verts.push(Math.cos(a0) * r, Math.sin(a0) * r, -z, Math.cos(a1) * r, Math.sin(a1) * r, -z);
+                const [x0, y0] = at(j / SPOKES * Math.PI * 2), [x1, y1] = at((j + 1) / SPOKES * Math.PI * 2);
+                verts.push(x0, y0, -z, x1, y1, -z);
             }
         }
         for (let j = 0; j < SPOKES; j += 1) {
-            const a = j / SPOKES * Math.PI * 2;
-            for (let i = 0; i < RINGS - 1; i += 1) {
-                const z0 = i / RINGS * DEPTH, z1 = (i + 1) / RINGS * DEPTH;
-                verts.push(Math.cos(a) * rAt(z0), Math.sin(a) * rAt(z0), -z0, Math.cos(a) * rAt(z1), Math.sin(a) * rAt(z1), -z1);
-            }
+            const [x, y] = at(j / SPOKES * Math.PI * 2);
+            verts.push(x, y, 0, x, y, -DEPTH);
         }
         const geo = new T.BufferGeometry();
         geo.setAttribute('position', new T.BufferAttribute(new Float32Array(verts), 3));
         const mat = new T.ShaderMaterial({
             transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-            uniforms: { uT: { value: 0 }, uA: { value: new T.Vector3(...linear('#ff5a9b')) }, uB: { value: new T.Vector3(...linear('#efe8dc')) }, uScroll: { value: 0 }, uPulse: { value: 0 } },
+            uniforms: { uT: { value: 0 }, uA: { value: new T.Vector3(...linear('#7ec8ff')) }, uB: { value: new T.Vector3(...linear('#efe8dc')) }, uScroll: { value: 0 }, uPulse: { value: 0 } },
             vertexShader: `
 uniform float uScroll; varying float vZ; varying float vRing;
 void main() {
@@ -222,7 +369,7 @@ void main() {
 uniform vec3 uA; uniform vec3 uB; uniform float uPulse; varying float vZ; varying float vRing;
 void main() {
     float fade = exp(-vZ * 0.05) * smoothstep(0.0, 1.5, vZ);
-    float band = smoothstep(0.92, 1.0, vRing);
+    float band = smoothstep(0.9, 1.0, vRing);
     vec3 col = mix(uA * 0.55, uB, band * 0.8) * fade * (0.7 + band * (1.4 + uPulse * 2.0));
     gl_FragColor = vec4(col, 1.0);
 }`
@@ -242,47 +389,46 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                 camera.aspect = W / H;
                 camera.updateProjectionMatrix();
                 const v = f.entry.variant;
-                const sway = 0.35 + 0.15 * v;
-                camera.position.set(Math.sin(t * 0.21) * sway, 3.2 + Math.cos(t * 0.17) * sway * 0.6, 4.5);
-                camera.lookAt(0, 0.4, -12);
-                camera.rotation.z += Math.sin(t * 0.13) * 0.08 + (v === 2 ? 0.3 : 0);
-                lines.rotation.z = t * 0.06;
+                const sway = 0.25 + 0.1 * v;
+                camera.position.set(Math.sin(t * 0.21) * sway, -0.3 + Math.cos(t * 0.17) * sway * 0.4, 3);
+                camera.lookAt(Math.sin(t * 0.13) * 0.4, -0.1, -20);
+                camera.rotation.z += Math.sin(t * 0.11) * 0.04 + (v === 2 ? 0.12 : 0);
                 mat.uniforms.uScroll.value = t * 1.6;
                 mat.uniforms.uPulse.value = impact;
                 eng.render3d(scene, camera, out);
                 const [la] = eng.layers;
                 const a = la.clear();
                 const line = f.line;
-                const k = prog(lt, 0.2, 1.0);
+                const k = prog(lt, 0.1, 0.7, ease.outCubic);
+                // 吊在长廊里的指示牌：青框黑底，上面一条粉色编号条，里面是这句词
+                const sw = W * 0.44, sh = H * 0.2;
+                const sx = W / 2 - sw / 2 + Math.sin(t * 0.21) * -8, sy = H * 0.2 + (1 - k) * -40;
                 a.save();
                 a.globalAlpha = k;
+                a.strokeStyle = rgba('bone', 0.35); a.lineWidth = 1;
+                a.beginPath(); a.moveTo(sx + sw * 0.2, 0); a.lineTo(sx + sw * 0.2, sy); a.moveTo(sx + sw * 0.8, 0); a.lineTo(sx + sw * 0.8, sy); a.stroke();
+                a.fillStyle = 'rgba(6,8,14,0.88)'; a.fillRect(sx, sy, sw, sh);
+                a.strokeStyle = rgba('cyan', 0.9); a.lineWidth = 2; a.strokeRect(sx, sy, sw, sh);
+                a.fillStyle = rgba('pink', 0.95); a.fillRect(sx, sy, sw, 18);
+                a.font = font('mono', 11, 700); a.fillStyle = '#16060c';
+                a.fillText(`SECTOR ${String(f.entry.index).padStart(2, '0')}  //  ${line ? 'NOW PASSING' : 'INTERLUDE'}`, sx + 10, sy + 13);
+                a.textAlign = 'right'; a.fillText('→ ' + hud.timecode(t), sx + sw - 10, sy + 13); a.textAlign = 'left';
                 if (line) {
                     const upper = isLatin(line.fullText);
-                    a.textAlign = 'center';
-                    a.font = font('mono', 14, 500);
-                    a.fillStyle = rgba('bone', 0.55);
-                    a.fillText(`${String(f.entry.kind).toUpperCase()}  ·  ${hud.timecode(t)}`, W / 2, H * 0.18);
-                    const size = fit(a, line.fullText, 'serif', 400, W * 0.72, 78, 26, 'italic');
-                    drawLine(a, line, t, W / 2, H * 0.3, { size, family: 'serif', weight: 400, style: 'italic', align: 'center', on: rgba('pink', 1), off: rgba('pink', 0.2), upper: false, key: null });
-                    const tr = translationOf(line);
-                    if (tr) { a.font = font('sans', 20, 500); a.fillStyle = rgba('bone', 0.5); a.fillText(fitStr(a, display(tr, upper && false), W * 0.6), W / 2, H * 0.3 + 46); }
+                    const size = fit(a, display(line.fullText, upper), 'display', 900, sw - 48, sh * 0.42, 22);
+                    P.util.typeWords(a, wordsOf(line), t, W / 2, sy + 18 + (sh - 18) * 0.5 + size * 0.36, { size, align: 'center', fill: rgba('bone', 1), outline: rgba('cyan', 0.5), upper });
                 } else {
-                    a.textAlign = 'center';
-                    a.font = font('mono', 14, 500);
-                    a.fillStyle = rgba('bone', 0.5);
-                    a.fillText(`INTERLUDE  ·  ${hud.timecode(t)}`, W / 2, H * 0.18);
                     const title = f.track.title || '';
-                    const size = fit(a, title, 'serif', 400, W * 0.6, 64, 24, 'italic');
-                    a.font = font('serif', size, 400, 'italic');
-                    a.fillStyle = rgba('pink', 0.9);
-                    a.fillText(title, W / 2, H * 0.3);
+                    const size = fit(a, title, 'serif', 400, sw - 48, sh * 0.36, 20, 'italic');
+                    a.font = font('serif', size, 400, 'italic'); a.fillStyle = rgba('pink', 0.95); a.textAlign = 'center';
+                    a.fillText(title, W / 2, sy + 18 + (sh - 18) * 0.5 + size * 0.35);
                     const remain = Math.max(0, (f.next?.startTime ?? f.entry.end) - t);
-                    a.font = font('mono', 13, 500);
-                    a.fillStyle = rgba('bone', 0.4);
-                    a.fillText(`NEXT LINE IN ${remain.toFixed(1)} S`, W / 2, H * 0.3 + 40);
+                    a.font = font('mono', 12, 500); a.fillStyle = rgba('bone', 0.5);
+                    a.fillText(`NEXT LINE IN ${remain.toFixed(1)} S`, W / 2, sy + sh + 22);
+                    a.textAlign = 'left';
                 }
                 a.restore();
-                hud.cropMarks(a, W, H, { colour: rgba('bone', 0.25) });
+                P.util.plateFrame(a, f, W, H, { tag: 'TRANSIT CORRIDOR', accent: 'cyan' });
                 eng.comp(la.upload(), out);
                 return { bloom: 0.7, halation: 0.15, ca: 0.25 + impact, vignette: 0.5 };
             }
@@ -332,17 +478,13 @@ void main() {
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
-                // Nova 全身剪影 + 暖色轮廓光
-                const rec = ctx.art?.maid;
-                if (rec?.ready) {
-                    const sil = solid(eng, rec, 'full', '#120c18', FULL);
-                    const rim = neon(eng, rec, 'full', { ...FULL, inner: 0.25 }, [[0, '#ffd59a'], [1, '#ff8a3c']]);
-                    const h = H * 0.72, w = h * sil.w / sil.h;
-                    const x = W * 0.62 - w / 2, y = H - h - H * 0.04 + (1 - prog(lt, 0, 1.4)) * 20;
-                    a.drawImage(sil.canvas, x, y, w, h);
-                    b.globalAlpha = 0.8;
-                    b.drawImage(rim.tinted, x, y, w, h);
-                    b.globalAlpha = 1;
+                // 平涂 Nova 半身，暖色外发光，慢慢推近
+                const art = P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST).art;
+                if (art) {
+                    const push = prog(lt, 0, Math.max(6, f.entry.end - f.entry.start), ease.inOutSine);
+                    const h = H * (0.9 + 0.06 * push), w = h * art.w / art.h;
+                    const x = W * 0.66 - w / 2, y = H - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
+                    P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.65, tint: '#ffc78a', alpha: prog(lt, 0, 1.2) });
                 }
                 const line = f.line;
                 const k = line ? lineIn(f, line) : 0;
@@ -381,18 +523,22 @@ void main() {
                     const tr = translationOf(line);
                     if (tr) { a.font = font('sans', 22, 500); a.fillStyle = rgba('bone', 0.55); a.fillText(fitStr(a, tr, W * 0.46), x + 4, H * 0.34 + size * 0.95 + (post ? 100 : 56)); }
                 } else {
-                    // 片尾：曲名、歌手
-                    const kk = prog(lt, 0.5, 2.0);
+                    // 片尾字卡：细框里 FIN. / 曲名 / 歌手 / 一条细线
+                    const kk = prog(lt, 0.5, 2.0, ease.outCubic);
+                    const cx = W * 0.07, cy = H * 0.3, cw = W * 0.36, ch = H * 0.36;
                     a.globalAlpha = kk;
-                    a.font = font('serif', 30, 400, 'italic');
-                    a.fillStyle = rgba('bone', 0.75);
-                    a.fillText('thank you for listening', W * 0.08, H * 0.4);
+                    a.strokeStyle = rgba('bone', 0.35); a.lineWidth = 1; a.strokeRect(cx, cy, cw, ch);
+                    a.fillStyle = rgba('gold', 0.95); a.fillRect(cx, cy - 18, 120, 14);
+                    a.font = font('mono', 10, 700); a.fillStyle = '#1a1004'; a.fillText('END CARD  ·  FIN.', cx + 6, cy - 7.5);
+                    a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('bone', 0.75);
+                    a.fillText('thank you for listening', cx + 28, cy + 52);
                     const title = f.track.title || '';
-                    const size = fit(a, title, 'sans', 900, W * 0.46, 96, 30);
-                    a.font = font('sans', size, 900);
-                    a.fillStyle = rgba('gold', 1);
-                    a.fillText(title, W * 0.08, H * 0.4 + size + 10);
-                    if (f.track.artist) { a.font = font('mono', 16, 500); a.fillStyle = rgba('bone', 0.6); a.fillText(f.track.artist, W * 0.08 + 4, H * 0.4 + size + 52); }
+                    const size = fit(a, display(title, isLatin(title)), 'display', 900, cw - 56, 92, 28);
+                    a.font = font('display', size, 900); a.fillStyle = rgba('gold', 1);
+                    a.fillText(display(title, isLatin(title)), cx + 28, cy + 64 + size);
+                    hud.rule(a, cx + 28, cy + 84 + size, cx + 28 + (cw - 56) * kk, rgba('gold', 0.6));
+                    if (f.track.artist) { a.font = font('serif', 22, 400, 'italic'); a.fillStyle = rgba('pink', 0.9); a.fillText(f.track.artist, cx + 28, cy + 118 + size); }
+                    hud.label(a, `RUNTIME ${hud.timecode(f.duration)}  ·  LINES ${f.lines?.length ?? '--'}  ·  VCP-MV`, cx + 28, cy + ch - 20, { size: 10, colour: rgba('bone', 0.45) });
                 }
                 a.restore();
                 hud.label(a, hud.timecode(t), W - 60, 74, { size: 13, align: 'right', colour: rgba('bone', 0.45) });

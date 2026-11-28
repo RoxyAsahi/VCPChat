@@ -1,5 +1,5 @@
 /*
- * 映画（mv）舞台的分镜库（三）：Q 版卡片堆（cards）、示波器（scope）。
+ * 映画（mv）舞台的分镜库（三）：Q 版卡片堆（cards）、示波器（scope）、雪花（snowflake）、湖面（lake）。
  * 约定同 mv-plates.js。
  */
 (function (global) {
@@ -270,6 +270,206 @@ void main() {
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.8 });
                 return { bloom: 0.7, ca: 0.15, vignette: 0.5 };
+            }
+        };
+    });
+
+    /* ───────────── 雪花 snowflake（青粉两色的分形枝从中心长出来，左边小字 + 巨字一个个填满） ───────────── */
+
+    // 一根主枝：沿途两侧长小枝，小枝再长一层；返回线段（按离中心的距离排好，好逐段画出来）
+    const flakeSegments = (seed) => {
+        const R = P.util.rng(seed);
+        const segs = [];
+        const grow = (x, y, ang, len, depth, d0) => {
+            const x1 = x + Math.cos(ang) * len, y1 = y + Math.sin(ang) * len;
+            segs.push({ x0: x, y0: y, x1, y1, d0, d1: d0 + len, depth });
+            if (depth >= 3) return;
+            const n = depth === 0 ? 4 : 2;
+            for (let i = 1; i <= n; i += 1) {
+                const u = i / (n + 1) + (R() - 0.5) * 0.08;
+                const bx = x + (x1 - x) * u, by = y + (y1 - y) * u;
+                const spread = 0.9 + (R() - 0.5) * 0.3;
+                const l = len * (0.42 - depth * 0.06) * (1 - u * 0.5) * (0.85 + R() * 0.3);
+                grow(bx, by, ang + spread, l, depth + 1, d0 + len * u);
+                grow(bx, by, ang - spread, l, depth + 1, d0 + len * u);
+            }
+        };
+        grow(0, 0, 0, 1, 0, 0);
+        return segs.sort((p, q) => p.d0 - q.d0);
+    };
+
+    P.register('snowflake', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+void main() {
+    vec2 px = fragPx();
+    vec3 col = vec3(0.012, 0.012, 0.02);
+    vec2 g = 40.0 - abs(mod(px, 80.0) - 40.0);
+    col += vec3(0.015, 0.01, 0.02) * pxLine(min(g.x, g.y), 1.0);
+    gl_FragColor = vec4(col, 1.0);
+}`, {});
+        let cache = { key: null, segs: null };
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                bg.set({}).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                if (cache.key !== f.entry.index) cache = { key: f.entry.index, segs: flakeSegments(1000 + f.entry.index * 7) };
+                const cx = W * 0.7, cy = H * 0.5, rad = H * 0.44;
+                const dur = Math.max(3, f.entry.end - f.entry.start);
+                const g = prog(lt, 0.1, Math.min(dur * 0.7, 5), ease.outCubic) * 1.25;
+                const rot = t * 0.03;
+                b.lineCap = 'round';
+                for (let arm = 0; arm < 6; arm += 1) {
+                    const c = arm % 2 ? 'pink' : 'cyan';
+                    const ang = rot + arm * Math.PI / 3 - Math.PI / 2;
+                    const ca = Math.cos(ang), sa = Math.sin(ang);
+                    b.strokeStyle = rgba(c, 0.95);
+                    cache.segs.forEach((sg) => {
+                        if (sg.d0 > g) return;
+                        const u = Math.min(1, (g - sg.d0) / Math.max(0.001, sg.d1 - sg.d0));
+                        const ex = sg.x0 + (sg.x1 - sg.x0) * u, ey = sg.y0 + (sg.y1 - sg.y0) * u;
+                        b.lineWidth = Math.max(1, 3 - sg.depth * 0.7);
+                        b.beginPath();
+                        b.moveTo(cx + (sg.x0 * ca - sg.y0 * sa) * rad, cy + (sg.x0 * sa + sg.y0 * ca) * rad);
+                        b.lineTo(cx + (ex * ca - ey * sa) * rad, cy + (ex * sa + ey * ca) * rad);
+                        b.stroke();
+                    });
+                }
+                b.fillStyle = rgba('bone', 1); b.beginPath(); b.arc(cx, cy, 4 + f.audio.impact * 6, 0, Math.PI * 2); b.fill();
+                const line = f.line;
+                if (line) {
+                    const k = P.util.lineIn(f, line);
+                    const upper = isLatin(line.fullText);
+                    const words = wordsOf(line);
+                    let key = keyWord(line);
+                    if (key < 0) key = 0;
+                    // 中文句子：巨字只放最后几个字
+                    if (!upper) key = Math.max(key, words.length - 4);
+                    const pre = words.slice(0, key).map(w => w.text).join('').trim();
+                    const big = words.slice(key);
+                    const x = W * 0.035;
+                    a.save();
+                    a.globalAlpha = k;
+                    a.font = font('mono', 13, 700);
+                    a.fillStyle = rgba('cyan', 0.9);
+                    if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 4, H * 0.38);
+                    const bigText = big.map(w => display(w.text, upper)).join('');
+                    const size = fit(a, bigText, 'display', 900, W * 0.62, H * 0.3, 40);
+                    P.util.typeWords(a, big, t, x, H * 0.38 + size * 0.95, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.4), upper });
+                    a.restore();
+                }
+                P.util.plateFrame(a, f, W, H, { tag: 'CRYSTAL GROWTH', accent: 'cyan' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.2 });
+                return { bloom: 0.6, halation: 0.05, ca: 0.25 + f.audio.impact, vignette: 0.55, threshold: 0.9 };
+            }
+        };
+    });
+
+    /* ───────────── 湖面 lake（平涂全身站在夜湖上，倒影、涟漪、两侧枝丫剪影、身后空心大字） ───────────── */
+
+    P.register('lake', (ctx) => {
+        const { eng } = ctx;
+        const T = eng.T;
+        const bg = new eng.Pass(`
+uniform float uT; uniform float uHorizon;
+void main() {
+    vec2 px = fragPx();
+    float hy = uHorizon;
+    vec3 sky = mix(vec3(0.03, 0.035, 0.075), vec3(0.008, 0.009, 0.022), smoothstep(hy, 0.0, px.y));
+    vec3 col = sky;
+    if (px.y > hy) {
+        float d = (px.y - hy) / (uRes.y / uScale - hy);
+        col = mix(vec3(0.018, 0.024, 0.05), vec3(0.004, 0.005, 0.012), d);
+        float w = sin(px.y * 0.9 - uT * 1.5 + sin(px.x * 0.01) * 3.0);
+        col += vec3(0.05, 0.08, 0.14) * smoothstep(0.92, 1.0, w) * (1.0 - d);
+    }
+    col += vec3(0.25, 0.4, 0.6) * exp(-pow((px.y - hy) / 1.5, 2.0)) * 0.35;
+    vec2 sc = floor(px / 3.0);
+    col += vec3(0.7) * step(0.997, hash12(sc)) * step(px.y, hy) * 0.6;
+    gl_FragColor = vec4(col, 1.0);
+}`, { uT: { value: 0 }, uHorizon: { value: 500 } });
+        const branches = (c, x, y, ang, len, depth, R) => {
+            const x1 = x + Math.cos(ang) * len, y1 = y + Math.sin(ang) * len;
+            c.lineWidth = Math.max(1, depth * 1.8);
+            c.beginPath(); c.moveTo(x, y); c.lineTo(x1, y1); c.stroke();
+            if (depth <= 0) return;
+            branches(c, x1, y1, ang - 0.35 - R() * 0.3, len * (0.62 + R() * 0.15), depth - 1, R);
+            branches(c, x1, y1, ang + 0.3 + R() * 0.3, len * (0.55 + R() * 0.15), depth - 1, R);
+        };
+        let ripples = [];
+        let lastBeat = -1;
+        void T;
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const hy = H * 0.74;
+                bg.set({ uT: t, uHorizon: hy }).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                const line = f.line;
+                const k = line ? P.util.lineIn(f, line) : prog(lt, 0, 1);
+                // 身后的空心大字
+                if (line) {
+                    const upper = isLatin(line.fullText);
+                    let key = keyWord(line); if (key < 0) key = 0;
+                    const word = display(wordsOf(line)[key].core, upper);
+                    const size = fit(a, word, 'display', 900, W * 0.9, H * 0.42, 60);
+                    a.save(); a.font = font('display', size, 900); a.textAlign = 'center';
+                    a.lineWidth = 2.5; a.strokeStyle = rgba('bone', 0.5 * k);
+                    a.strokeText(word, W * 0.5, hy - H * 0.06);
+                    a.restore();
+                }
+                // 两侧枝丫剪影（固定随机，从画面上角垂下来）
+                a.save(); a.strokeStyle = 'rgba(2,3,8,0.95)'; a.lineCap = 'round';
+                branches(a, -20, H * 0.05, 0.25, W * 0.13, 6, P.util.rng(77));
+                branches(a, W + 20, H * 0.02, Math.PI - 0.3, W * 0.12, 6, P.util.rng(91));
+                a.restore();
+                // 人物（平涂全身）+ 倒影
+                const art = P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL).art;
+                const fh = H * 0.66, fw = art ? fh * art.w / art.h : 0;
+                const fx = W * 0.5 - fw / 2, fy = hy - fh + H * 0.012;
+                if (art) {
+                    a.save();
+                    a.globalAlpha = 0.28;
+                    const slices = 48;
+                    for (let i = 0; i < slices; i += 1) {
+                        const sy = art.canvas.height * (1 - (i + 1) / slices);
+                        const sh = art.canvas.height / slices;
+                        const dy = hy + (fh * i / slices) * 0.7;
+                        const off = Math.sin(t * 2 + i * 0.6) * (1 + i * 0.15);
+                        a.save(); a.translate(fx + off, dy); a.scale(1, -1);
+                        a.drawImage(art.canvas, 0, sy, art.canvas.width, sh, 0, -fh * 0.7 / slices, fw, fh * 0.7 / slices);
+                        a.restore();
+                    }
+                    a.restore();
+                    P.util.drawCel(a, b, art, fx, fy, fw, fh, { glow: 0.55, tint: '#9fe8ff', alpha: prog(lt, 0, 0.8) });
+                }
+                // 涟漪：每拍从脚下荡开一圈
+                const beat = Math.floor(t / 1.6);
+                if (beat !== lastBeat) { ripples.push(t); lastBeat = beat; }
+                ripples = ripples.filter(r0 => t - r0 < 5 && t >= r0);
+                ripples.forEach((r0) => {
+                    const u = (t - r0) / 5;
+                    b.strokeStyle = rgba('cyan', 0.6 * (1 - u)); b.lineWidth = 1.5;
+                    b.beginPath(); b.ellipse(W * 0.5, hy + 6, 40 + u * W * 0.4, (40 + u * W * 0.4) * 0.08, 0, 0, Math.PI * 2); b.stroke();
+                });
+                // 歌词：左下两行
+                if (line) {
+                    const upper = isLatin(line.fullText);
+                    a.save(); a.globalAlpha = k;
+                    const size = fit(a, display(line.fullText, upper), 'display', 900, W * 0.42, 52, 22);
+                    P.util.typeWords(a, wordsOf(line), t, W * 0.035, H * 0.86, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.35), upper });
+                    a.restore();
+                }
+                P.util.plateFrame(a, f, W, H, { tag: 'STILL WATER', accent: 'cyan' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.4 });
+                return { bloom: 0.5, halation: 0.05, vignette: 0.65, threshold: 1.0 };
             }
         };
     });

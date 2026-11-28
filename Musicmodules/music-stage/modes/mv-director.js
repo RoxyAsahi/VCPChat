@@ -29,10 +29,10 @@
     const STYLES = Object.freeze({
         mv: Object.freeze({
             intro: ['title'],
-            verse: ['portrait', 'paper', 'cards', 'tunnel'],
-            chorus: ['kinetic', 'crystal', 'kinetic', 'crystal'],
+            verse: ['portrait', 'lake', 'paper', 'snowflake', 'tunnel', 'cards'],
+            chorus: ['kinetic', 'crystal', 'kinetic', 'blackhole'],
             bridge: ['cards', 'paper'],
-            interlude: ['scope', 'tunnel'],
+            interlude: ['scope', 'blackhole'],
             outro: ['finale']
         }),
         poster: Object.freeze({

@@ -85,6 +85,8 @@
         // 窄体 HUD 字：Windows 自带 Bahnschrift（DIN 风格，可调宽度）
         narrow: '"Bahnschrift","DIN Alternate","Roboto Condensed","Arial Narrow","Noto Sans SC Variable",sans-serif',
         mono: '"Cascadia Mono","JetBrains Mono","Consolas","SF Mono","Menlo","DejaVu Sans Mono",monospace',
+        // 展示大字：拉丁字用最粗的黑体，中文落到 Noto
+        display: '"Arial Black","Segoe UI Black","Noto Sans SC Variable","Noto Sans CJK SC","Microsoft YaHei",sans-serif',
         serif: '"Georgia","Times New Roman","Noto Serif CJK SC","Songti SC","SimSun",serif',
         kai: '"KaiTi","STKaiti","Kaiti SC","AR PL UKai CN","Noto Serif CJK SC",serif'
     });
@@ -464,59 +466,220 @@ void main() {
 
     /* ───────────── 由图生成：霓虹线稿、剪影 ───────────── */
 
-    // 取图的一块（crop: [x0, y0, x1, y1] 按 0..1），缩到高 h，算出边缘：轮廓（透明度）+ 内部线（亮度）
-    const lineArt = (img, { crop = [0, 0, 1, 1], height = 900, inner = 1 } = {}) => {
+    // 去杂色：立绘抠图边上有一圈很淡的半透明碎点（透明度 ≤ 10），头发缝里也有零碎小块。
+    // 先把透明度拉成干净的边，再只留和主体连着的大块，最后把主体里的小洞补上。
+    const cleanAlpha = (alpha, w, h) => {
+        const n = w * h;
+        for (let i = 0; i < n; i += 1) alpha[i] = Math.min(1, Math.max(0, (alpha[i] - 0.14) / 0.56));
+        const label = new Int32Array(n);
+        const stack = new Int32Array(n);
+        const flood = (start, id, inside) => {
+            let top = 0, size = 0, border = false;
+            stack[top++] = start; label[start] = id;
+            while (top) {
+                const i = stack[--top]; size += 1;
+                const x = i % w, y = (i - x) / w;
+                if (x === 0 || y === 0 || x === w - 1 || y === h - 1) border = true;
+                const nb = [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, y > 0 ? i - w : -1, y < h - 1 ? i + w : -1];
+                for (const j of nb) if (j >= 0 && !label[j] && (alpha[j] > 0) === inside) { label[j] = id; stack[top++] = j; }
+            }
+            return { size, border };
+        };
+        // 前景块
+        const fg = [];
+        for (let i = 0; i < n; i += 1) if (alpha[i] > 0 && !label[i]) fg.push(flood(i, fg.length + 1, true).size);
+        const largest = fg.reduce((m, v) => Math.max(m, v), 0);
+        const keepMin = Math.max(40, largest * 0.004);
+        for (let i = 0; i < n; i += 1) if (label[i] > 0 && fg[label[i] - 1] < keepMin) alpha[i] = 0;
+        // 背景里不碰边的小洞：补满
+        label.fill(0);
+        const holes = [];
+        for (let i = 0; i < n; i += 1) if (alpha[i] <= 0 && !label[i]) holes.push(flood(i, holes.length + 1, false));
+        const holeMax = n * 0.0006;
+        for (let i = 0; i < n; i += 1) {
+            const hole = label[i] > 0 ? holes[label[i] - 1] : null;
+            if (hole && !hole.border && hole.size < holeMax) alpha[i] = 1;
+        }
+        return alpha;
+    };
+
+    const readCrop = (img, crop, height) => {
         const sx = crop[0] * img.width, sy = crop[1] * img.height;
         const sw = (crop[2] - crop[0]) * img.width, sh = (crop[3] - crop[1]) * img.height;
         const h = Math.round(height), w = Math.round(h * sw / sh);
         const c = document.createElement('canvas');
         c.width = w; c.height = h;
         const g = c.getContext('2d', { willReadFrequently: true });
+        g.imageSmoothingQuality = 'high';
         g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
         const src = g.getImageData(0, 0, w, h).data;
-        const lum = new Float32Array(w * h);
         const alpha = new Float32Array(w * h);
+        for (let i = 0, j = 3; i < alpha.length; i += 1, j += 4) alpha[i] = src[j] / 255;
+        cleanAlpha(alpha, w, h);
+        return { c, g, w, h, src, alpha };
+    };
+
+    // 3×3 高斯（去掉生图的细碎纹理，留下真正的线）
+    const blur3 = (a, w, h) => {
+        const o = new Float32Array(a.length);
+        for (let y = 0; y < h; y += 1) {
+            for (let x = 0; x < w; x += 1) {
+                let s = 0, k = 0;
+                for (let dy = -1; dy <= 1; dy += 1) {
+                    const yy = Math.min(h - 1, Math.max(0, y + dy));
+                    for (let dx = -1; dx <= 1; dx += 1) {
+                        const wt = (dx ? 1 : 2) * (dy ? 1 : 2);
+                        s += a[yy * w + Math.min(w - 1, Math.max(0, x + dx))] * wt; k += wt;
+                    }
+                }
+                o[y * w + x] = s / k;
+            }
+        }
+        return o;
+    };
+
+    // 取图的一块（crop: [x0, y0, x1, y1] 按 0..1），缩到高 h，算出边缘：轮廓（透明度）+ 内部线（亮度）
+    const lineArt = (img, { crop = [0, 0, 1, 1], height = 900, inner = 1 } = {}) => {
+        const read = readCrop(img, crop, height);
+        const { c, g, w, h, src } = read;
+        const alpha = smoothAlpha(read.alpha, w, h, 1);
+        let lum = new Float32Array(w * h);
         for (let i = 0, j = 0; i < lum.length; i += 1, j += 4) {
-            alpha[i] = src[j + 3] / 255;
             lum[i] = (0.3 * src[j] + 0.59 * src[j + 1] + 0.11 * src[j + 2]) / 255 * alpha[i] + (1 - alpha[i]);
         }
+        lum = blur3(lum, w, h);
         const out = g.createImageData(w, h);
         const d = out.data;
         const at = (a, x, y) => a[Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))];
+        const sob = (a, x, y) => {
+            const gx = -at(a, x - 1, y - 1) - 2 * at(a, x - 1, y) - at(a, x - 1, y + 1) + at(a, x + 1, y - 1) + 2 * at(a, x + 1, y) + at(a, x + 1, y + 1);
+            const gy = -at(a, x - 1, y - 1) - 2 * at(a, x, y - 1) - at(a, x + 1, y - 1) + at(a, x - 1, y + 1) + 2 * at(a, x, y + 1) + at(a, x + 1, y + 1);
+            return Math.sqrt(gx * gx + gy * gy);
+        };
         for (let y = 0; y < h; y += 1) {
             for (let x = 0; x < w; x += 1) {
-                const sob = (a) => {
-                    const gx = -at(a, x - 1, y - 1) - 2 * at(a, x - 1, y) - at(a, x - 1, y + 1) + at(a, x + 1, y - 1) + 2 * at(a, x + 1, y) + at(a, x + 1, y + 1);
-                    const gy = -at(a, x - 1, y - 1) - 2 * at(a, x, y - 1) - at(a, x + 1, y - 1) + at(a, x - 1, y + 1) + 2 * at(a, x, y + 1) + at(a, x + 1, y + 1);
-                    return Math.sqrt(gx * gx + gy * gy);
-                };
-                const edgeA = Math.min(1, sob(alpha) * 0.9);
+                const edgeA = Math.min(1, sob(alpha, x, y) * 0.9);
                 const a0 = alpha[y * w + x];
-                // 内部线：深色线条（亮度梯度大且本身偏暗），只在不透明处
-                const edgeL = Math.min(1, Math.max(0, sob(lum) * 1.6 - 0.25)) * a0 * inner;
+                // 内部线：亮度梯度够大的才算线，弱纹理一律不要
+                const e = sob(lum, x, y) * 1.8 - 0.4;
+                const edgeL = Math.min(1, Math.max(0, e)) * a0 * inner;
                 const v = Math.max(edgeA, edgeL * 0.85);
                 const k = (y * w + x) * 4;
                 d[k] = 255; d[k + 1] = 255; d[k + 2] = 255;
-                d[k + 3] = Math.round(Math.min(1, v) * 255);
+                d[k + 3] = v < 0.08 ? 0 : Math.round(Math.min(1, v) * 255);
             }
         }
         g.putImageData(out, 0, 0);
         return { canvas: c, w, h };
     };
 
-    // 纯色剪影（保留透明度）
+    // 边缘磨平：模糊几遍再收成硬边（像剪纸一样干净，发丝缝里的碎点被并掉）
+    const smoothAlpha = (alpha, w, h, passes) => {
+        let a = alpha;
+        for (let i = 0; i < passes; i += 1) a = blur3(a, w, h);
+        for (let i = 0; i < a.length; i += 1) { const k = Math.min(1, Math.max(0, (a[i] - 0.38) / 0.24)); a[i] = k * k * (3 - 2 * k); }
+        return a;
+    };
+
+    // 纯色剪影：去过杂色、磨过边的透明度
     const silhouette = (img, colour = '#000', { crop = [0, 0, 1, 1], height = 900 } = {}) => {
-        const sx = crop[0] * img.width, sy = crop[1] * img.height;
-        const sw = (crop[2] - crop[0]) * img.width, sh = (crop[3] - crop[1]) * img.height;
-        const h = Math.round(height), w = Math.round(h * sw / sh);
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        const g = c.getContext('2d');
-        g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
-        g.globalCompositeOperation = 'source-in';
-        g.fillStyle = colour;
-        g.fillRect(0, 0, w, h);
+        const read = readCrop(img, crop, height);
+        const { c, g, w, h } = read;
+        const alpha = smoothAlpha(read.alpha, w, h, Math.max(2, Math.round(h / 700)));
+        const [r, gg, b] = hexRgb(colour).map(v => Math.round(v * 255));
+        const out = g.createImageData(w, h);
+        const d = out.data;
+        for (let i = 0, k = 0; i < alpha.length; i += 1, k += 4) {
+            d[k] = r; d[k + 1] = gg; d[k + 2] = b; d[k + 3] = Math.round(alpha[i] * 255);
+        }
+        g.putImageData(out, 0, 0);
         return { canvas: c, w, h };
+    };
+
+    // 平涂：把立绘压成十几块干净的色块（k-means 取色 + 3×3 众数滤掉碎点），像动画赛璐珞那样只剩 2–3 阶明暗。
+    // 返回 { canvas（平涂）、glow（同形状的白色，给外发光用）、w、h }
+    const celArt = (img, { crop = [0, 0, 1, 1], height = 900, colours = 18, lift = 0.05, sat = 1.15 } = {}) => {
+        const read = readCrop(img, crop, height);
+        const { c, g, w, h, src } = read;
+        const alpha = smoothAlpha(read.alpha, w, h, 1);
+        const n = w * h;
+        // 取样做 k-means（RGB，按亮度加权一点）
+        const R = rng(7);
+        const sample = [];
+        for (let i = 0; i < 24000; i += 1) {
+            const k = Math.floor(R() * n);
+            if (alpha[k] > 0.5) sample.push([src[k * 4], src[k * 4 + 1], src[k * 4 + 2]]);
+        }
+        const K = Math.min(colours, Math.max(1, sample.length));
+        const cent = [];
+        for (let i = 0; i < K; i += 1) cent.push(sample[Math.floor(i / K * sample.length)].slice());
+        const near = (r, gg, b) => {
+            let best = 0, bd = Infinity;
+            for (let j = 0; j < cent.length; j += 1) {
+                const q = cent[j];
+                const d = (r - q[0]) ** 2 * 0.3 + (gg - q[1]) ** 2 * 0.59 + (b - q[2]) ** 2 * 0.11;
+                if (d < bd) { bd = d; best = j; }
+            }
+            return best;
+        };
+        for (let it = 0; it < 8; it += 1) {
+            const acc = cent.map(() => [0, 0, 0, 0]);
+            sample.forEach(([r, gg, b]) => { const j = near(r, gg, b); const a = acc[j]; a[0] += r; a[1] += gg; a[2] += b; a[3] += 1; });
+            acc.forEach((a, j) => { if (a[3]) cent[j] = [a[0] / a[3], a[1] / a[3], a[2] / a[3]]; });
+        }
+        // 每像素归到最近的色
+        const lab = new Uint8Array(n);
+        for (let i = 0; i < n; i += 1) lab[i] = alpha[i] > 0 ? near(src[i * 4], src[i * 4 + 1], src[i * 4 + 2]) : 255;
+        // 众数滤波两遍：去掉孤立的碎色点
+        const vote = new Uint16Array(K);
+        for (let pass = 0; pass < 2; pass += 1) {
+            const prev = lab.slice();
+            for (let y = 1; y < h - 1; y += 1) {
+                for (let x = 1; x < w - 1; x += 1) {
+                    const i = y * w + x;
+                    if (prev[i] === 255) continue;
+                    vote.fill(0);
+                    let best = prev[i], bv = 0;
+                    for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) {
+                        const v = prev[i + dy * w + dx];
+                        if (v !== 255) { vote[v] += (dx || dy) ? 1 : 2; if (vote[v] > bv) { bv = vote[v]; best = v; } }
+                    }
+                    lab[i] = best;
+                }
+            }
+        }
+        // 调色：稍微提亮、加饱和，暗部不发黑
+        const pal = cent.map(([r, gg, b]) => {
+            const l = 0.3 * r + 0.59 * gg + 0.11 * b;
+            const mix = v => Math.min(255, Math.max(0, l + (v - l) * sat));
+            return [mix(r), mix(gg), mix(b)].map(v => v + (255 - v) * lift);
+        });
+        const out = g.createImageData(w, h);
+        const d = out.data;
+        for (let i = 0; i < n; i += 1) {
+            const k = i * 4;
+            if (lab[i] === 255) { d[k + 3] = 0; continue; }
+            const p = pal[lab[i]];
+            d[k] = p[0]; d[k + 1] = p[1]; d[k + 2] = p[2]; d[k + 3] = Math.round(alpha[i] * 255);
+        }
+        g.putImageData(out, 0, 0);
+        // 发光用的白色同形
+        const gc = document.createElement('canvas');
+        gc.width = w; gc.height = h;
+        const gg2 = gc.getContext('2d');
+        gg2.drawImage(c, 0, 0);
+        gg2.globalCompositeOperation = 'source-in';
+        gg2.fillStyle = '#fff';
+        gg2.fillRect(0, 0, w, h);
+        // 外发光：模糊过的白色同形，四周留边（pad 是按高的比例）
+        const pad = Math.round(h * 0.06);
+        const hc = document.createElement('canvas');
+        hc.width = w + pad * 2; hc.height = h + pad * 2;
+        const hg = hc.getContext('2d');
+        hg.filter = `blur(${Math.round(h * 0.02)}px)`;
+        hg.drawImage(gc, pad, pad);
+        hg.filter = 'none';
+        return { canvas: c, glow: gc, halo: hc, pad, w, h };
     };
 
     // 给白色线稿上色（渐变），返回新画布
@@ -603,6 +766,6 @@ void main() {
         createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
         clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
         graphemes, isLatin, readable, wordsOf, fit, wrap,
-        lineArt, silhouette, tintCanvas, hud, timecode
+        lineArt, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
     });
 })(window);
