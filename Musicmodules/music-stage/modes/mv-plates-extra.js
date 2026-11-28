@@ -407,7 +407,13 @@ void main() {
         const words = wordsOf(line);
         let key = keyWord(line);
         if (key < 0) key = 0;
-        if (!upper) key = Math.max(key, words.length - 4);
+        if (!upper) {
+            // 中文：从后往前取，大字至少 4 个字、最多 8 个字（短句整句都做大字）
+            let n = 0, k = words.length;
+            while (k > 0 && n + [...(words[k - 1].text || '').trim()].length <= 8) { n += [...(words[k - 1].text || '').trim()].length; k -= 1; }
+            if (n < 4 && k > 0) k -= 1;
+            key = [...line.fullText.replace(/\s/g, '')].length <= 8 ? 0 : k;
+        }
         if (upper && !wide) {
             // 英文：整句做小标签，只把重词（太短就带上下一个词）放大，像原版 MAY YOUR PATH BE / CLEAR
             const n = (words[key]?.core || words[key]?.text || '').length < 4 && words[key + 1] ? 2 : 1;
@@ -611,7 +617,7 @@ void main() {
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);
                     const text = big.map(w => display(w.text, upper)).join('');
                     const size = fit(a, text, 'display', 900, W * 0.62, H * 0.12, 30);
-                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.45), upper });
+                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba('bone', 1), outline: 'rgba(20,22,30,0.55)', upper });
                     a.restore();
                 }
                 P.util.plateFrame(a, f, W, H, { tag: 'STARRY OCEAN', accent: 'pink' });
