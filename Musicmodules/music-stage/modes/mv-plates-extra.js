@@ -60,7 +60,7 @@ void main() { vec4 c = texture2D(tMap, vUv); gl_FragColor = vec4(c.rgb * uGain, 
             g.fillStyle = '#0b0e1c'; g.fillRect(6, 6, CW - 12, CH - 12);
             // 插画：按卡片比例 cover，人物偏右
             if (art) {
-                const s = Math.max((CW - 12) / art.w, (CH - 12) / art.h * 0.95) * 1.05;
+                const s = Math.max((CW - 12) / art.w, (CH - 12) / art.h * 0.95) * 0.82;
                 const w = art.w * s, h = art.h * s;
                 g.save(); g.beginPath(); g.rect(6, 6, CW - 12, CH - 12); g.clip();
                 const bgG = g.createLinearGradient(0, 0, 0, CH); bgG.addColorStop(0, '#141a33'); bgG.addColorStop(1, '#070812');
@@ -68,7 +68,7 @@ void main() { vec4 c = texture2D(tMap, vUv); gl_FragColor = vec4(c.rgb * uGain, 
                 // 星点
                 const R = P.util.rng((line?.index ?? 0) * 13 + 5);
                 for (let i = 0; i < 40; i += 1) { g.fillStyle = `rgba(220,235,255,${0.2 + R() * 0.6})`; g.fillRect(R() * CW, R() * CH, 2, 2); }
-                g.drawImage(art.canvas, CW * 0.62 - w / 2, 6 - h * 0.04, w, h);
+                g.drawImage(art.canvas, CW * 0.7 - w / 2, 6 - h * 0.02, w, h);
                 // 底部压暗，给字留位置
                 const sh = g.createLinearGradient(0, CH * 0.5, 0, CH); sh.addColorStop(0, 'rgba(5,6,14,0)'); sh.addColorStop(1, 'rgba(5,6,14,0.85)');
                 g.fillStyle = sh; g.fillRect(6, CH * 0.5, CW - 12, CH * 0.5);
@@ -85,10 +85,9 @@ void main() { vec4 c = texture2D(tMap, vUv); gl_FragColor = vec4(c.rgb * uGain, 
                 const upper = isLatin(line.fullText);
                 const words = wordsOf(line);
                 const text = words.map(w => display(w.text, upper)).join('');
-                const size = Math.min(84, fit(g, text, 'display', 900, CW - 90, 84, 28));
+                const size = Math.min(84, fit(g, text, 'display', 900, CW * 0.56, 84, 24));
                 g.font = font('display', size, 900);
-                const tw = g.measureText(text).width;
-                let px = CW / 2 - tw / 2;
+                let px = 44;
                 const y = CH - 46;
                 g.lineJoin = 'round';
                 words.forEach((w) => {
