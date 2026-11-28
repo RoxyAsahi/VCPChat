@@ -694,4 +694,146 @@ void main() {
         };
     });
 
+    /* ───────────── 冬夜城 city（整幅学院城夜景，Nova 站在左下，右上衬线斜体两行） ───────────── */
+
+    P.register('city', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                bg.set({}).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                const city = ctx.art?.city;
+                if (city?.ready) {
+                    // 慢慢横移 + 推近
+                    const img = city.img;
+                    const k = prog(lt, 0, Math.max(4, f.entry.end - f.entry.start), ease.inOutSine);
+                    const sc = Math.max(W / img.width, H / img.height) * (1.08 + 0.05 * k);
+                    const w = img.width * sc, h = img.height * sc;
+                    a.drawImage(img, (W - w) * (0.15 + 0.7 * k), H - h, w, h);
+                    // 压暗一层夜色，让窗灯更突出
+                    a.fillStyle = 'rgba(4,8,30,0.32)'; a.fillRect(0, 0, W, H);
+                    // 远处窗灯闪一闪
+                    const R = P.util.rng(f.entry.index * 5 + 1);
+                    for (let i = 0; i < 14; i += 1) {
+                        const x = W * R(), y = H * (0.55 + R() * 0.35);
+                        const tw = Math.max(0, Math.sin(t * (0.8 + R() * 1.5) + R() * 9));
+                        const g = b.createRadialGradient(x, y, 0, x, y, 14);
+                        g.addColorStop(0, rgba('gold', 0.5 * tw)); g.addColorStop(1, rgba('gold', 0));
+                        b.fillStyle = g; b.fillRect(x - 14, y - 14, 28, 28);
+                    }
+                }
+                // 天上一颗十字星
+                const sx = W * 0.82, sy = H * 0.3, st = 0.6 + 0.4 * Math.sin(t * 1.3) + f.audio.impact;
+                b.strokeStyle = rgba('bone', 0.9); b.lineWidth = 1.5;
+                b.beginPath(); b.moveTo(sx - 16 * st, sy); b.lineTo(sx + 16 * st, sy); b.moveTo(sx, sy - 16 * st); b.lineTo(sx, sy + 16 * st); b.stroke();
+                const g2 = b.createRadialGradient(sx, sy, 0, sx, sy, 18); g2.addColorStop(0, rgba('bone', 1)); g2.addColorStop(1, rgba('pink', 0));
+                b.fillStyle = g2; b.beginPath(); b.arc(sx, sy, 18, 0, Math.PI * 2); b.fill();
+                // Nova 站在左下（平涂全身，带青色轮廓光）
+                const fig = P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL).art;
+                if (fig) {
+                    const h = H * 0.5, w = h * fig.w / fig.h;
+                    P.util.drawCel(a, b, fig, W * 0.16, H - h * 0.92, w, h, { glow: 0.6, tint: '#7ef0ff', alpha: prog(lt, 0, 1) });
+                }
+                const line = f.line;
+                if (line) {
+                    const k = P.util.lineIn(f, line);
+                    a.save(); a.globalAlpha = k; a.textAlign = 'right';
+                    const size = fit(a, line.fullText, 'serif', 400, W * 0.4, H * 0.04, 18, 'italic');
+                    a.font = font('serif', size, 400, 'italic'); a.fillStyle = rgba('bone', 0.95);
+                    a.fillText(line.fullText, W * 0.95, H * 0.24);
+                    const tr = translationOf(line);
+                    if (tr) { a.font = font('serif', size * 0.6, 400, 'italic'); a.fillStyle = rgba('pink', 0.85); a.fillText(fitStr(a, tr, W * 0.4), W * 0.95, H * 0.24 + size * 1.1); }
+                    a.restore();
+                }
+                hud.label(a, 'LANDS-END NIGHT SKYLINE  //  CHOSEN WORLD', W * 0.95, H * 0.16, { size: 9, align: 'right', colour: rgba('bone', 0.45) });
+                P.util.plateFrame(a, f, W, H, { tag: 'ACADEMY CITY AT NIGHT', accent: 'gold' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.4 });
+                return { bloom: 0.45, halation: 0.03, vignette: 0.55, threshold: 0.95 };
+            }
+        };
+    });
+
+    /* ───────────── 星图页 atlas（米色天体星图纸，中间两排大字实心/空心，DEST: FOUND 章） ───────────── */
+
+    P.register('atlas', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+void main() {
+    vec2 px = fragPx();
+    vec2 c = uRes / uScale * vec2(0.5, 0.55);
+    float fib = fbm(px * 0.03) * 0.6 + fbm(px * 0.2) * 0.4;
+    vec3 col = vec3(0.86, 0.83, 0.77) * (0.95 + 0.06 * fib);
+    float r = length(px - c);
+    float rings = abs(mod(r, 110.0) - 55.0);
+    col -= vec3(0.05, 0.05, 0.04) * pxLine(55.0 - rings, 1.0);
+    float ang = atan(px.y - c.y, px.x - c.x);
+    float spokes = abs(mod(ang * 12.0 / 3.14159, 1.0) - 0.5) * r * 0.26;
+    col -= vec3(0.04, 0.04, 0.03) * pxLine(spokes, 1.0) * step(80.0, r);
+    vec2 d = vUv - 0.5;
+    col *= 1.0 - dot(d, d) * 0.3;
+    gl_FragColor = vec4(col, 1.0);
+}`, {});
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                bg.set({}).render(out);
+                const [la] = eng.layers;
+                const a = la.clear();
+                const INK = '#26232c';
+                // 顶部黑条表头
+                a.fillStyle = 'rgba(30,28,36,0.92)'; a.fillRect(W * 0.035, H * 0.08, W * 0.93, 22);
+                a.font = font('mono', 10, 700); a.fillStyle = '#efe8da';
+                a.fillText(`CELESTIAL ATLAS  //  PLATE ${String(f.entry.index + 1).padStart(3, '0')}  //  NOVA (PINK) & VOYAGER (CYAN) CONVERGENCE`, W * 0.045, H * 0.08 + 15);
+                a.textAlign = 'right'; a.fillText('EPOCH: SNOWFALL REUNION  ·  SCALE 1 : 10^9', W * 0.955, H * 0.08 + 15); a.textAlign = 'left';
+                const line = f.line;
+                if (line) {
+                    const k = P.util.lineIn(f, line);
+                    const upper = isLatin(line.fullText);
+                    const { pre, big } = labelAndWord(line);
+                    a.save(); a.globalAlpha = k;
+                    a.font = font('mono', 12, 700); a.fillStyle = 'rgba(38,35,44,0.7)'; a.textAlign = 'center';
+                    if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), W / 2, H * 0.34);
+                    a.textAlign = 'left';
+                    // 按宽度对半分两排
+                    a.font = font('display', 100, 900);
+                    const ws = big.map(w => a.measureText(display(w.text, upper)).width);
+                    const tot = ws.reduce((m, v) => m + v, 0);
+                    let acc = 0, cut = big.length;
+                    for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot / 2) { cut = i; break; } }
+                    const rows = [big.slice(0, cut), big.slice(cut)];
+                    const rowsN = rows.filter(r => r.length);
+                    const size = P.util.rowsFit(a, rowsN, W * 0.7, H * 0.12, 'display', upper);
+                    const cols = [INK, '#e0457a'];
+                    rowsN.forEach((r, i) => {
+                        a.font = font('display', size, 900);
+                        const wsum = r.reduce((m, w) => m + a.measureText(display(w.text, upper)).width, 0);
+                        P.util.typeWords(a, r, t, W / 2 - wsum / 2, H * 0.36 + size * (0.95 + i * 1.02), { size, fill: cols[i], outline: i ? 'rgba(224,69,122,0.6)' : 'rgba(38,35,44,0.45)', upper });
+                    });
+                    const tr = translationOf(line);
+                    if (tr) { a.font = font('serif', 18, 400); a.fillStyle = 'rgba(38,35,44,0.75)'; a.textAlign = 'center'; a.fillText(fitStr(a, tr, W * 0.6), W / 2, H * 0.36 + size * (rowsN.length * 1.02 + 0.6)); a.textAlign = 'left'; }
+                    a.restore();
+                }
+                // DEST: FOUND 章，后半段盖下来
+                const rk = prog(lt, Math.max(1.5, (f.entry.end - f.entry.start) * 0.55), Math.max(1.7, (f.entry.end - f.entry.start) * 0.55) + 0.18, ease.outBack);
+                if (rk > 0) {
+                    a.save(); a.translate(W * 0.76, H * 0.76); a.rotate(-0.08); a.scale(1.5 - 0.5 * rk, 1.5 - 0.5 * rk); a.globalAlpha = Math.min(1, rk * 1.5) * 0.9;
+                    a.strokeStyle = '#e0457a'; a.lineWidth = 3; a.strokeRect(-110, -36, 220, 64);
+                    a.font = font('mono', 8, 700); a.fillStyle = '#e0457a'; a.textAlign = 'center'; a.fillText('COORDINATES LOCK  ·  VERIFIED', 0, -20);
+                    a.font = font('display', 30, 900); a.fillText('DEST: FOUND', 0, 12);
+                    a.font = font('mono', 7, 600); a.fillText('NOVA & VOYAGER  ·  ACK', 0, 24);
+                    a.restore();
+                }
+                P.util.plateFrame(a, f, W, H, { tag: 'CELESTIAL ATLAS', accent: '#e0457a', dark: false });
+                eng.comp(la.upload(), out);
+                return { bloom: 0.08, threshold: 1.5, halation: 0, vignette: 0.3, grain: 0.45, ca: 0.03 };
+            }
+        };
+    });
+
 })(window);

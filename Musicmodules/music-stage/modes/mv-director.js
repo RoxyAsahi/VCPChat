@@ -31,8 +31,8 @@
             intro: ['title'],
             verse: ['snowtouch', 'portrait', 'paper', 'lake', 'cloudsea', 'tunnel', 'snowflake', 'cards'],
             chorus: ['kinetic', 'crystal', 'kinetic', 'blackhole'],
-            bridge: ['cards', 'paper'],
-            interlude: ['scope', 'blackhole'],
+            bridge: ['city', 'cards', 'atlas', 'paper'],
+            interlude: ['scope', 'city', 'blackhole'],
             outro: ['finale']
         }),
         poster: Object.freeze({

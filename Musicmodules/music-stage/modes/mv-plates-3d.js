@@ -483,7 +483,7 @@ void main() {
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
-                sky.set({ uT: t, uTop: linear('#0c0a1c'), uBottom: linear('#2a1626'), uWarm: linear('#ff9a4a').map(v => v * 0.6), uLight: [W * 0.62, H * 0.85], uSnow: 1 }).render(out);
+                sky.set({ uT: t, uTop: linear('#0c0a1c'), uBottom: linear('#2a1626'), uWarm: linear('#ff9a4a').map(v => v * 0.6), uLight: [f.line ? W * 0.5 : W * 0.62, H * 0.85], uSnow: 1 }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
@@ -510,8 +510,8 @@ void main() {
                 const art = (cat ? P.util.figure(ctx, eng, 'withCat', 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST)).art;
                 if (art) {
                     const push = prog(lt, 0, Math.max(6, f.entry.end - f.entry.start), ease.inOutSine);
-                    const h = H * ((cat ? 0.74 : 0.9) + 0.06 * push), w = h * art.w / art.h;
-                    const x = W * 0.66 - w / 2, y = H - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
+                    const h = H * ((cat ? (f.line ? 0.6 : 0.74) : 0.9) + 0.06 * push), w = h * art.w / art.h;
+                    const x = (f.line ? W * 0.5 : W * 0.66) - w / 2, y = H - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
                     P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.65, tint: '#ffc78a', alpha: prog(lt, 0, 1.2) });
                 }
                 const line = f.line;
@@ -522,34 +522,28 @@ void main() {
                     const words = wordsOf(line);
                     const key = keyWord(line);
                     const upper = isLatin(line.fullText);
-                    const x = W * 0.08;
-                    // 关键词前的小字（斜体衬线）+ 关键词（大、金）+ 后面的字
-                    const pre = words.slice(0, Math.max(0, key)).map(w => w.text).join('').trim();
-                    const kw = key >= 0 ? words[key].core : line.fullText;
-                    const post = key >= 0 ? words.slice(key + 1).map(w => w.text).join('').trim() : '';
-                    if (pre) { a.font = font('serif', 40, 400, 'italic'); a.fillStyle = rgba('bone', 0.85); a.fillText(pre, x + 4, H * 0.34); }
-                    const kwT = display(kw, upper);
-                    const size = fit(a, kwT, 'sans', 900, W * 0.48, 150, 40);
-                    const kk = key >= 0 ? prog(t, words[key].start - 0.1, words[key].start + 0.3, ease.outBack) : k;
-                    a.save();
-                    a.translate(x, H * 0.34 + size * 0.95);
-                    a.scale(0.9 + 0.1 * kk, 0.9 + 0.1 * kk);
-                    a.font = font('sans', size, 900);
-                    const grad = a.createLinearGradient(0, -size, 0, 0);
-                    grad.addColorStop(0, '#ffe2a8'); grad.addColorStop(1, '#ffab4f');
-                    a.fillStyle = grad;
-                    a.globalAlpha = k * (0.25 + 0.75 * kk);
-                    a.fillText(kwT, 0, 0);
-                    a.restore();
-                    b.save(); b.globalAlpha = 0.35 * kk * k; b.font = font('sans', size, 900); b.fillStyle = rgba('gold', 1);
-                    b.fillText(kwT, x, H * 0.34 + size * 0.95); b.restore();
-                    if (post) {
-                        a.font = font('sans', 34, 800);
-                        a.fillStyle = rgba('pink', 0.9);
-                        a.fillText(fitStr(a, display(post, upper), W * 0.48), x + 4, H * 0.34 + size * 0.95 + 56);
-                    }
+                    // 原版雪夜那种：居中，上面一行斜体衬线小字，下面两排粗黑大字（上排骨白、下排金色，没唱到的空心）
+                    let kidx = key < 0 ? 0 : key;
+                    if (!upper) kidx = Math.max(kidx, words.length - 4);
+                    const pre = words.slice(0, kidx).map(w => w.text).join('').trim();
+                    const big = words.slice(kidx);
+                    a.font = font('display', 100, 900);
+                    const ws = big.map(w => a.measureText(display(w.text, upper)).width);
+                    const tot = ws.reduce((m, v) => m + v, 0);
+                    let acc = 0, cut = big.length;
+                    for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot / 2) { cut = i; break; } }
+                    const rows = [big.slice(0, cut), big.slice(cut)].filter(r => r.length);
+                    const size = P.util.rowsFit(a, rows, W * 0.62, H * 0.11, 'display', upper);
+                    const y0 = H * 0.16;
+                    if (pre) { a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('bone', 0.85); a.textAlign = 'center'; a.fillText(fitStr(a, pre, W * 0.6), W / 2, y0); a.textAlign = 'left'; }
+                    const cols = ['bone', 'gold'];
+                    rows.forEach((r, i) => {
+                        a.font = font('display', size, 900);
+                        const wsum = r.reduce((m, w) => m + a.measureText(display(w.text, upper)).width, 0);
+                        P.util.typeWords(a, r, t, W / 2 - wsum / 2, y0 + 18 + size * (0.9 + i), { size, fill: rgba(cols[i], 1), outline: rgba(cols[i], 0.5), upper });
+                    });
                     const tr = translationOf(line);
-                    if (tr) { a.font = font('sans', 22, 500); a.fillStyle = rgba('bone', 0.55); a.fillText(fitStr(a, tr, W * 0.46), x + 4, H * 0.34 + size * 0.95 + (post ? 100 : 56)); }
+                    if (tr) { a.font = font('sans', 16, 500); a.fillStyle = rgba('bone', 0.55); a.textAlign = 'center'; a.fillText(fitStr(a, tr, W * 0.5), W / 2, H * 0.95); a.textAlign = 'left'; }
                 } else {
                     // 片尾字卡：细框里 FIN. / 曲名 / 歌手 / 一条细线
                     const kk = prog(lt, 0.5, 2.0, ease.outCubic);
