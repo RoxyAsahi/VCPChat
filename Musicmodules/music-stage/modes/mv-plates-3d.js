@@ -724,7 +724,7 @@ void main() {
         const tube = new T.Mesh(geo, mat);
         scene.add(tube);
         [geo, mat].forEach(eng.track);
-        const bg = new eng.Pass('void main() { vec2 d = vUv - vec2(0.5, 0.4); gl_FragColor = vec4(vec3(0.014, 0.01, 0.02) + vec3(0.05, 0.012, 0.035) * exp(-dot(d, d) * 6.0), 1.0); }', {});
+        const bg = new eng.Pass('void main() { vec2 d = vUv - vec2(0.5, 0.4); gl_FragColor = vec4(vec3(0.008, 0.006, 0.012) + vec3(0.022, 0.006, 0.016) * exp(-dot(d, d) * 6.0), 1.0); }', {});
         const tmp = new T.Vector3();
         const proj = (v3, W, H) => { tmp.copy(v3).project(camera); return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H]; };
         return {
@@ -750,11 +750,25 @@ void main() {
                 // Nova：在带子上往左跑（插画本来就朝左）
                 const u = 0.66 - prog(lt, 0, Math.max(3, f.entry.end - f.entry.start)) * 0.18;
                 const pos = along(u);
-                const fig = ctx.art?.runFull?.ready ? P.util.figure(ctx, eng, 'runFull', 'full', P.util.FULL).art : null;
+                const fg = ctx.art?.runFull?.ready ? P.util.figure(ctx, eng, 'runFull', 'full', P.util.FULL) : null;
+                const fig = fg?.art;
                 if (fig) {
+                    // 霓虹线稿人：深色剪影 + 淡淡一层原色 + 白→粉的发光描线（像夜里只剩轮廓在跑）
                     const h = H * 0.34, w = h * fig.w / fig.h;
                     const bob = Math.abs(Math.sin(t * 6)) * H * 0.012;
-                    P.util.drawCel(a, b, fig, pos.x - w * 0.55, pos.y - h * 0.97 - bob, w, h, { glow: 0.7, tint: '#ff9cc8' });
+                    const x = pos.x - w * 0.55, y = pos.y - h * 0.97 - bob;
+                    const dark = P.util.solid(eng, fg.rec, fg.key, '#0c0a12', fg.opts);
+                    const lines = P.util.neon(eng, fg.rec, fg.key, fg.opts, [[0, '#ffffff'], [0.6, '#ffd6e8'], [1, '#ff5a9b']]);
+                    if (dark && lines) {
+                        P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.55, tint: '#ff6fae' });
+                        a.drawImage(dark.canvas, x, y, w, h);
+                        P.util.drawCel(a, null, fig, x, y, w, h, { glow: 0, alpha: 0.28 });
+                        b.save(); b.shadowColor = rgba('pink', 0.9); b.shadowBlur = 14;
+                        b.drawImage(lines.tinted, x, y, w, h); b.restore();
+                        b.drawImage(lines.tinted, x, y, w, h);
+                    } else {
+                        P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.7, tint: '#ff9cc8' });
+                    }
                 }
                 // 脚下一团粉光
                 const g = b.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, 40); g.addColorStop(0, rgba('bone', 0.9)); g.addColorStop(0.3, rgba('pink', 0.6)); g.addColorStop(1, rgba('pink', 0));
