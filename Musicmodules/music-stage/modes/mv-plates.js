@@ -579,20 +579,37 @@ void main() {
                 const slam = curW ? prog(t, curW.start - 0.06, curW.start + 0.16, ease.outExpo) : 1;
                 const wash = curW ? (1 - prog(t, curW.start, curW.start + 0.35)) * 0.06 : 0;
                 const grey = f.entry.variant === 2 ? 1 : 0;
-                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey), uGrey: grey }).render(out);
+                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey) * (f.entry.variant === 1 ? 0.15 : 1), uGrey: grey }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
                 const poster = f.entry.variant === 1;
                 // 底层巨字：这句的重词，出血到画外，透明度很低，慢慢漂
-                if (line && words.length && !grey) ghostWord(a, line, f, W, H);
-                // 左对齐那版：右边飞起来的 Nova（插画在才画）
-                if (poster && ctx.art?.flyFull?.ready) {
-                    const fly = figure(ctx, eng, 'flyFull', 'full', FULL).art;
-                    if (fly) {
-                        const h = H * 0.86, w = h * fly.w / fly.h;
-                        const rise = prog(f.lt, 0, Math.max(2, f.entry.end - f.entry.start), ease.outCubic);
-                        drawCel(a, b, fly, W * 0.74 - w / 2, H * 0.12 + (1 - rise) * H * 0.1 + Math.sin(t * 0.8) * 6, w, h, { glow: 0.7 });
+                if (line && words.length && !grey && !poster) ghostWord(a, line, f, W, H);
+                // 左对齐那版（原版 BACKWARDS 镜）：右下侧脸半身 + 一根根往上升的青色光丝，左边两排大字
+                if (poster) {
+                    const R = rng(31 + f.entry.index);
+                    for (let i = 0; i < 46; i += 1) {
+                        const x = W * (0.04 + 0.92 * R()), sp = 0.05 + 0.09 * R(), ph = R();
+                        const u = (ph + t * sp) % 1, y = H * (1.05 - u * 1.2), len = H * (0.03 + 0.08 * R());
+                        const al = Math.min(1, Math.sin(u * Math.PI) * (0.55 + 0.6 * R()));
+                        b.strokeStyle = rgba('cyan', al * 0.9); b.lineWidth = 1.2;
+                        b.beginPath(); b.moveTo(x, y); b.lineTo(x, y + len); b.stroke();
+                        b.fillStyle = rgba(R() < 0.25 ? 'pink' : 'cyan', al); b.beginPath(); b.arc(x, y, 1.6, 0, Math.PI * 2); b.fill();
+                    }
+                    const bf = figure(ctx, eng, 'bustSide', 'bust', BUST).art;
+                    if (bf) {
+                        const h = H * 0.78, w = Math.min(W * 0.4, h * bf.w / bf.h);
+                        const rise = prog(f.lt, 0, 1.4, ease.outCubic);
+                        drawCel(a, b, bf, W * 0.97 - w, H - h + (1 - rise) * 30, w, h, { glow: 0.75, alpha: rise });
+                        // 一道青色彗星从人物头顶划过
+                        const ck = (f.lt * 0.35) % 1;
+                        const cx = W * (0.6 + 0.36 * ck), cy = H * (0.36 - 0.24 * Math.sin(ck * Math.PI * 0.9));
+                        const tg = b.createRadialGradient(cx, cy, 0, cx, cy, 14); tg.addColorStop(0, 'rgba(255,255,255,1)'); tg.addColorStop(0.4, rgba('cyan', 0.8)); tg.addColorStop(1, rgba('cyan', 0));
+                        b.fillStyle = tg; b.beginPath(); b.arc(cx, cy, 14, 0, Math.PI * 2); b.fill();
+                        b.strokeStyle = rgba('cyan', 0.55); b.lineWidth = 1.5; b.beginPath();
+                        for (let k = 0; k <= 20; k += 1) { const q = Math.max(0, ck - k * 0.012); const qx = W * (0.6 + 0.36 * q), qy = H * (0.36 - 0.24 * Math.sin(q * Math.PI * 0.9)); if (k) b.lineTo(qx, qy); else b.moveTo(qx, qy); }
+                        b.stroke();
                     }
                 }
                 if (line && words.length) {
@@ -611,6 +628,14 @@ void main() {
                         const px = W * (0.28 + 0.04 * Math.sin(t * 0.4)), py = H * (0.2 + 0.03 * Math.cos(t * 0.5));
                         const g = b.createRadialGradient(px, py, 0, px, py, 18); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, rgba('pink', 0.9)); g.addColorStop(1, rgba('pink', 0));
                         b.fillStyle = g; b.beginPath(); b.arc(px, py, 18, 0, Math.PI * 2); b.fill();
+                    } else if (poster) {
+                        const rows = splitRows(a, line, 200, 'display', upper);
+                        const rs = [rows[0], rows[1]].filter(r => r.length);
+                        const size = rowsFit(a, rs, W * 0.56, H * 0.14, 'display', upper);
+                        const x = W * 0.05, y0 = H * 0.4;
+                        const nxt = f.next && f.next.text ? display(f.next.text, true).slice(0, 40) : '';
+                        hud.label(a, nxt ? 'NOW FLYING  ·  NEXT  ' + nxt : 'NOW FLYING', x + 3, y0 - size * 0.95, { size: 11, colour: rgba('bone', 0.6) });
+                        rs.forEach((r, i) => typeWords(a, r, t, x, y0 + i * size * 1.02, { size, fill: rgba(i ? 'cyan' : 'bone', 1), outline: i ? 'rgba(65,226,255,0.35)' : 'rgba(235,232,240,0.3)', upper }));
                     } else if (curW) {
                         const text = display(curW.core, upper);
                         const isKey = words.indexOf(curW) === key || words.length === 1;
@@ -646,19 +671,22 @@ void main() {
                             yy -= sz * 1.12;
                         }
                     }
-                    // 底下整句字幕 + 进度
-                    const sub = display(line.fullText, upper);
+                    // 底下整句字幕 + 进度（左对齐版两排已是整句，不再重复）
+                    const sub = poster ? '' : display(line.fullText, upper);
                     a.save();
                     a.font = font('mono', 18, 500);
                     a.textAlign = 'center';
                     a.fillStyle = rgba('bone', 0.55);
                     a.fillText(fitStr(a, sub, W * 0.7), W / 2, H * 0.8);
                     const tr = translationOf(line);
-                    if (tr) { a.font = font('sans', 18, 500); a.fillStyle = rgba('bone', 0.4); a.fillText(fitStr(a, tr, W * 0.7), W / 2, H * 0.8 + 28); }
+                    if (tr && poster) { a.textAlign = 'left'; a.font = font('sans', 16, 500); a.fillStyle = rgba('bone', 0.5); a.fillText(fitStr(a, tr, W * 0.5), W * 0.055, H * 0.72); }
+                    else if (tr) { a.font = font('sans', 18, 500); a.fillStyle = rgba('bone', 0.4); a.fillText(fitStr(a, tr, W * 0.7), W / 2, H * 0.8 + 28); }
                     a.restore();
                     const lp = clamp((t - line.startTime) / Math.max(0.3, line.endTime - line.startTime));
-                    hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.7, rgba('bone', 0.12));
-                    hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.3 + W * 0.4 * lp, rgba('pink', 0.9), 2);
+                    if (!poster) {
+                        hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.7, rgba('bone', 0.12));
+                        hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.3 + W * 0.4 * lp, rgba('pink', 0.9), 2);
+                    }
                 }
                 hud.cropMarks(a, W, H, { colour: rgba('bone', 0.3) });
                 hud.label(a, hud.timecode(t), W - 60, 74, { size: 13, align: 'right', colour: rgba('bone', 0.45) });
