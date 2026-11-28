@@ -772,9 +772,22 @@ void main() {
                 a.fillStyle = 'rgba(22,22,28,0.9)'; a.fillRect(bx, by, bw, 14);
                 a.font = font('mono', 8, 700); a.fillStyle = '#f3ede0'; a.fillText('CONTACT & TACTILE IMPRINT', bx + 6, by + 10);
                 a.textAlign = 'right'; a.fillText('SKETCH 01', bx + bw - 6, by + 10); a.textAlign = 'left';
-                const fig = figure(ctx, eng, 'bustSide', 'bust', BUST);
-                const ln = fig.rec?.ready ? neon(eng, fig.rec, fig.key, fig.opts, [[0, '#2a2a36'], [1, '#d23a5e']]) : null;
-                if (ln) {
+                const hands = ctx.art?.handsReach;
+                const fig = hands?.ready ? null : figure(ctx, eng, 'bustSide', 'bust', BUST);
+                const ln = fig?.rec?.ready ? neon(eng, fig.rec, fig.key, fig.opts, [[0, '#2a2a36'], [1, '#d23a5e']]) : null;
+                if (hands?.ready) {
+                    // 两只手隔着一点距离伸向对方（插画在才用）：从两边往中间慢慢靠近，最后停在差一点点的地方
+                    const im = hands.img, iw = bw - 12, ih = iw * im.height / im.width;
+                    const ch = Math.min(ih, bh - 24), cw = ch * im.width / im.height;
+                    const near = prog(lt, 0.4, Math.max(2.5, (f.entry.end - f.entry.start) * 0.6), ease.inOutSine);
+                    const gap = (1 - near) * cw * 0.08;
+                    a.save(); a.beginPath(); a.rect(bx + 1, by + 15, bw - 2, bh - 16); a.clip();
+                    a.globalAlpha = 0.92;
+                    const ix = bx + bw / 2 - cw / 2, iy = by + 18 + (bh - 22 - ch) / 2;
+                    a.drawImage(im, 0, 0, im.width / 2, im.height, ix - gap, iy, cw / 2, ch);
+                    a.drawImage(im, im.width / 2, 0, im.width / 2, im.height, ix + cw / 2 + gap, iy, cw / 2, ch);
+                    a.restore();
+                } else if (ln) {
                     const h = bh - 26, w = h * ln.w / ln.h;
                     const dk = prog(lt, 0.3, 2.5, ease.inOutCubic);
                     a.save(); a.beginPath(); a.rect(bx + 1, by + 15, bw - 2, (bh - 16) * dk); a.clip();

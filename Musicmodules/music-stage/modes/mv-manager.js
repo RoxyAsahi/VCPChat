@@ -32,7 +32,9 @@
         runFull: '../assets/deskpet/nova/mv/run-full.png',
         touchSnow: '../assets/deskpet/nova/mv/touch-snow.png',
         withCat: '../assets/deskpet/nova/mv/with-cat.png',
-        city: '../assets/deskpet/nova/mv/bg-city.png'
+        city: '../assets/deskpet/nova/mv/bg-city.png',
+        handsReach: '../assets/deskpet/nova/mv/hands-reach.png',
+        novaSketch: '../assets/deskpet/nova/mv/nova-sketch.png'
     });
 
     // 同一套核心的两个舞台：只差分镜库（mv-director.js 的 STYLES）

@@ -248,6 +248,21 @@ void main() {
                     a.stroke();
                     a.font = font('serif', 13, 400, 'italic'); a.fillStyle = `rgba(224,69,122,${ck})`; a.fillText('← Good work.  (Nova)', bx + 46, by - 4);
                 }
+                // 页面中间一张贴着的 Nova 铅笔速写（插画在才画），后半段慢慢显出来
+                const sk = ctx.art?.novaSketch;
+                if (sk?.ready) {
+                    const sh = H * 0.38, sw = sh * sk.img.width / sk.img.height;
+                    const sx = W * 0.44, sy = H * 0.34;
+                    const kk = prog(p, 0.15, 0.5, ease.outCubic);
+                    a.save(); a.translate(sx + sw / 2, sy + sh / 2); a.rotate(0.035);
+                    a.globalAlpha = kk;
+                    a.drawImage(sk.img, -sw / 2, -sh / 2, sw, sh);
+                    a.globalAlpha = kk * 0.6; a.drawImage(sk.img, -sw / 2, -sh / 2, sw, sh);
+                    a.globalAlpha = kk; a.fillStyle = 'rgba(236,222,190,0.75)'; a.fillRect(-26, -sh / 2 - 8, 52, 14);
+                    a.restore();
+                    a.font = font('serif', 12, 400, 'italic'); a.fillStyle = `rgba(40,40,52,${0.5 * kk})`;
+                    a.fillText('fig. 2  —  me, last winter', sx, sy + sh + 18);
+                }
                 // 左下 Q 版贴纸
                 const chibi = ctx.chibi?.(P.util.expressionOf(cur));
                 if (chibi?.ready) {
