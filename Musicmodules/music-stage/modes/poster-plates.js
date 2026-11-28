@@ -324,7 +324,9 @@
             glyphs(a, null, text, curW, t, { x: W / 2, y: H * 0.6, big, align: 'center', colour: fg });
             // 之前的词：左上角排成一列，小
             let yy = H * 0.3;
-            for (let i = Math.max(0, cur - 4); i < cur; i += 1) {
+            // 中文一字一词：唱过的字并成一行，不要一字一行
+            if (!upper && cur > 0) hud.label(a, words.slice(Math.max(0, cur - 10), cur).map(w => w.core).join(''), W * 0.06, yy, { size: 40, weight: 900, family: 'sans', colour: fg, track: 0 });
+            for (let i = Math.max(0, cur - 4); upper && i < cur; i += 1) {
                 hud.label(a, display(words[i].core, upper), W * 0.06, yy, { size: 40, weight: 900, family: 'sans', colour: fg, track: 0 });
                 yy += 52;
             }
