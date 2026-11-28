@@ -684,13 +684,14 @@ void main() {
                     const size = Math.round(H * 0.034);
                     const rows = P.util.splitRows(a, line, size, 'sans', upper);
                     rows.forEach((r, i) => {
-                        r.forEach((w) => { w.__key = words.indexOf(w) === key; });
                         let px = W * 0.07;
                         r.forEach((w) => {
                             a.font = font('sans', size, 700);
                             const s = display(w.text, false);
                             const on = P.util.sung(w, t);
-                            a.fillStyle = rgba(w.__key ? 'pink' : 'bone', 0.25 + 0.75 * on);
+                            const kw = words[key];
+                            const isKey = !!kw && w.start === kw.start && w.text === kw.text;
+                            a.fillStyle = rgba(isKey ? 'pink' : 'bone', 0.25 + 0.75 * on);
                             a.fillText(s, px, H * 0.25 + i * size * 1.5);
                             px += a.measureText(s).width;
                         });

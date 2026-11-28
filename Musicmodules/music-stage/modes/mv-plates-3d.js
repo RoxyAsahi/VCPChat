@@ -582,7 +582,7 @@ void main() {
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 2.0 });
                 const toEnd = f.duration - t;
-                return { bloom: 0.75, halation: 0.25, vignette: 0.65, grain: 0.4, fade: f.entry.kind === 'outro' ? 1 - clamp(toEnd / 3) : 0 };
+                return { bloom: 0.55, halation: 0.12, vignette: 0.65, grain: 0.4, fade: f.entry.kind === 'outro' ? 1 - clamp(toEnd / 3) : 0 };
             }
         };
     });

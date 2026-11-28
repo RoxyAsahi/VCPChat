@@ -291,7 +291,7 @@ void main() {
                     b.drawImage(line.tinted, x, y, w, h);
                     b.restore();
                 }
-                if (art && fill > 0) drawCel(a, b, art, x, y, w, h, { glow: 0.8, alpha: fill });
+                if (art && fill > 0) drawCel(a, b, art, x, y, w, h, { glow: 0.5, alpha: fill });
                 // 标题块
                 const tx = W * 0.56, maxW = W * 0.38;
                 const k1 = prog(lt, 1.0, 2.0);
@@ -335,7 +335,7 @@ void main() {
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.6 });
                 const end = f.entry.end - f.t;
-                return { bloom: 0.7, threshold: 1.05, halation: 0.15, fade: 1 - prog(lt, 0, 1.0) + (end < 0.4 ? (0.4 - end) * 0.5 : 0), vignette: 0.55 };
+                return { bloom: 0.42, threshold: 1.1, halation: 0.04, fade: 1 - prog(lt, 0, 1.0) + (end < 0.4 ? (0.4 - end) * 0.5 : 0), vignette: 0.55 };
             }
         };
     });
@@ -415,7 +415,7 @@ void main() {
                 plateFrame(a, f, W, H, { tag: ring ? 'OPTICAL LOCK' : 'NOW FLYING', accent: ring ? 'cyan' : 'pink' });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.4 + impact });
-                return { bloom: 0.6, threshold: 1.05, halation: 0.12, ca: 0.2 + impact * 0.8, vignette: 0.55 };
+                return { bloom: 0.42, threshold: 1.1, halation: 0.05, ca: 0.2 + impact * 0.8, vignette: 0.55 };
             }
         };
     });
