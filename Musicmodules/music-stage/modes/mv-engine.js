@@ -600,7 +600,7 @@ void main() {
 
     // 平涂：把立绘压成十几块干净的色块（k-means 取色 + 3×3 众数滤掉碎点），像动画赛璐珞那样只剩 2–3 阶明暗。
     // 返回 { canvas（平涂）、glow（同形状的白色，给外发光用）、w、h }
-    const celArt = (img, { crop = [0, 0, 1, 1], height = 900, colours = 18, lift = 0.05, sat = 1.15 } = {}) => {
+    const celArt = (img, { crop = [0, 0, 1, 1], height = 900, colours = 18, lift = 0.06, sat = 1.32, contrast = 1.1 } = {}) => {
         const read = readCrop(img, crop, height);
         const { c, g, w, h, src } = read;
         const alpha = smoothAlpha(read.alpha, w, h, 1);
@@ -654,7 +654,9 @@ void main() {
         const pal = cent.map(([r, gg, b]) => {
             const l = 0.3 * r + 0.59 * gg + 0.11 * b;
             const mix = v => Math.min(255, Math.max(0, l + (v - l) * sat));
-            return [mix(r), mix(gg), mix(b)].map(v => v + (255 - v) * lift);
+            // 轻微加对比：亮色更亮、暗线更深，接近平涂插画的利落感
+            const con = v => Math.min(255, Math.max(0, 128 + (v - 128) * contrast));
+            return [mix(r), mix(gg), mix(b)].map(v => con(v + (255 - v) * lift));
         });
         const out = g.createImageData(w, h);
         const d = out.data;
