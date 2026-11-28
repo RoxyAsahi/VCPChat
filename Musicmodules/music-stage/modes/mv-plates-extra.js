@@ -371,30 +371,47 @@ void main() {
 
     /* ───────────── 湖面 lake（平涂全身站在夜湖上，倒影、涟漪、两侧枝丫剪影、身后空心大字） ───────────── */
 
+    // 左上「小字一行 + 巨字」：关键词之前的词做小字，关键词起做巨字（中文取最后几个字）
+    const labelAndWord = (line) => {
+        const upper = isLatin(line.fullText);
+        const words = wordsOf(line);
+        let key = keyWord(line);
+        if (key < 0) key = 0;
+        if (!upper) key = Math.max(key, words.length - 4);
+        return { upper, pre: words.slice(0, key).map(w => w.text).join('').trim(), big: words.slice(key) };
+    };
+
     P.register('lake', (ctx) => {
         const { eng } = ctx;
-        const T = eng.T;
         const bg = new eng.Pass(`
-uniform float uT; uniform float uHorizon;
+uniform float uT; uniform float uHorizon; uniform vec2 uStar;
 void main() {
     vec2 px = fragPx();
     float hy = uHorizon;
-    vec3 sky = mix(vec3(0.03, 0.035, 0.075), vec3(0.008, 0.009, 0.022), smoothstep(hy, 0.0, px.y));
-    vec3 col = sky;
+    vec3 col = mix(vec3(0.012, 0.016, 0.04), vec3(0.003, 0.004, 0.012), smoothstep(hy, 0.0, px.y));
     if (px.y > hy) {
         float d = (px.y - hy) / (uRes.y / uScale - hy);
-        col = mix(vec3(0.018, 0.024, 0.05), vec3(0.004, 0.005, 0.012), d);
-        float w = sin(px.y * 0.9 - uT * 1.5 + sin(px.x * 0.01) * 3.0);
-        col += vec3(0.05, 0.08, 0.14) * smoothstep(0.92, 1.0, w) * (1.0 - d);
+        col = mix(vec3(0.01, 0.016, 0.036), vec3(0.004, 0.006, 0.016), d);
+        float w = sin(px.y * 0.7 - uT * 1.2 + sin(px.x * 0.008 + uT * 0.2) * 3.0);
+        col += vec3(0.03, 0.05, 0.1) * smoothstep(0.94, 1.0, w) * (1.0 - d * 0.6);
+        // 星星在水里的倒影
+        float rx = abs(px.x - uStar.x);
+        col += vec3(0.4, 0.6, 1.0) * exp(-rx * rx / 30.0) * exp(-(px.y - hy) / 160.0) * 0.12 * (0.6 + 0.4 * sin(px.y * 0.5 - uT * 3.0));
     }
-    col += vec3(0.25, 0.4, 0.6) * exp(-pow((px.y - hy) / 1.5, 2.0)) * 0.35;
+    // 远处一线地平线和远山
+    float hill = hy - 18.0 - 14.0 * sin(px.x * 0.004 + 1.3) - 8.0 * sin(px.x * 0.011);
+    col = mix(col, vec3(0.006, 0.008, 0.02), step(hill, px.y) * step(px.y, hy));
+    col += vec3(0.2, 0.32, 0.55) * exp(-pow((px.y - hy) / 1.2, 2.0)) * 0.25;
     vec2 sc = floor(px / 3.0);
-    col += vec3(0.7) * step(0.997, hash12(sc)) * step(px.y, hy) * 0.6;
+    col += vec3(0.7) * step(0.9975, hash12(sc)) * step(px.y, hill) * 0.5;
+    // 一颗亮星
+    float r = length(px - uStar);
+    col += vec3(0.7, 0.85, 1.0) * (exp(-r * r / 18.0) * 2.0 + exp(-r / 40.0) * 0.08);
     gl_FragColor = vec4(col, 1.0);
-}`, { uT: { value: 0 }, uHorizon: { value: 500 } });
+}`, { uT: { value: 0 }, uHorizon: { value: 500 }, uStar: { value: new eng.T.Vector2() } });
         const branches = (c, x, y, ang, len, depth, R) => {
             const x1 = x + Math.cos(ang) * len, y1 = y + Math.sin(ang) * len;
-            c.lineWidth = Math.max(1, depth * 1.8);
+            c.lineWidth = Math.max(0.8, depth * 1.5);
             c.beginPath(); c.moveTo(x, y); c.lineTo(x1, y1); c.stroke();
             if (depth <= 0) return;
             branches(c, x1, y1, ang - 0.35 - R() * 0.3, len * (0.62 + R() * 0.15), depth - 1, R);
@@ -402,74 +419,167 @@ void main() {
         };
         let ripples = [];
         let lastBeat = -1;
-        void T;
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
-                const hy = H * 0.74;
-                bg.set({ uT: t, uHorizon: hy }).render(out);
+                // 变体 1 且有「飞起」插画：SOAR 版（人物腾空、腰间一圈光环、粉色空心字）
+                const soar = f.entry.variant === 1 && ctx.art?.flyFull?.ready;
+                const hy = H * 0.5;
+                const star = [W * 0.84, H * 0.22];
+                bg.set({ uT: t, uHorizon: hy, uStar: star }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
                 const line = f.line;
                 const k = line ? P.util.lineIn(f, line) : prog(lt, 0, 1);
-                // 身后的空心大字
-                if (line) {
-                    const upper = isLatin(line.fullText);
-                    let key = keyWord(line); if (key < 0) key = 0;
-                    const word = display(wordsOf(line)[key].core, upper);
-                    const size = fit(a, word, 'display', 900, W * 0.9, H * 0.42, 60);
-                    a.save(); a.font = font('display', size, 900); a.textAlign = 'center';
-                    a.lineWidth = 2.5; a.strokeStyle = rgba('bone', 0.5 * k);
-                    a.strokeText(word, W * 0.5, hy - H * 0.06);
-                    a.restore();
-                }
-                // 两侧枝丫剪影（固定随机，从画面上角垂下来）
-                a.save(); a.strokeStyle = 'rgba(2,3,8,0.95)'; a.lineCap = 'round';
-                branches(a, -20, H * 0.05, 0.25, W * 0.13, 6, P.util.rng(77));
-                branches(a, W + 20, H * 0.02, Math.PI - 0.3, W * 0.12, 6, P.util.rng(91));
+                // 两侧枝丫剪影（很暗，几乎融进夜色）
+                a.save(); a.strokeStyle = 'rgba(12,16,30,0.9)'; a.lineCap = 'round';
+                branches(a, -20, H * 0.05, 0.25, W * 0.12, 6, P.util.rng(77));
+                branches(a, W + 20, H * 0.02, Math.PI - 0.3, W * 0.11, 6, P.util.rng(91));
                 a.restore();
-                // 人物（平涂全身）+ 倒影
-                const art = P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL).art;
-                const fh = H * 0.66, fw = art ? fh * art.w / art.h : 0;
-                const fx = W * 0.5 - fw / 2, fy = hy - fh + H * 0.012;
-                if (art) {
-                    a.save();
-                    a.globalAlpha = 0.28;
-                    const slices = 48;
-                    for (let i = 0; i < slices; i += 1) {
-                        const sy = art.canvas.height * (1 - (i + 1) / slices);
-                        const sh = art.canvas.height / slices;
-                        const dy = hy + (fh * i / slices) * 0.7;
-                        const off = Math.sin(t * 2 + i * 0.6) * (1 + i * 0.15);
-                        a.save(); a.translate(fx + off, dy); a.scale(1, -1);
-                        a.drawImage(art.canvas, 0, sy, art.canvas.width, sh, 0, -fh * 0.7 / slices, fw, fh * 0.7 / slices);
-                        a.restore();
-                    }
-                    a.restore();
-                    P.util.drawCel(a, b, art, fx, fy, fw, fh, { glow: 0.55, tint: '#9fe8ff', alpha: prog(lt, 0, 0.8) });
+                const cx = W * 0.5, fy = H * 0.84;
+                // 水面上的同心圆：几圈静的 + 每拍荡开一圈
+                for (let i = 1; i <= 6; i += 1) {
+                    const r = W * 0.05 * i * i * 0.55 + W * 0.03;
+                    b.strokeStyle = rgba('cyan', 0.16 - i * 0.018); b.lineWidth = 1;
+                    b.beginPath(); b.ellipse(cx, fy, r, r * 0.16, 0, 0, Math.PI * 2); b.stroke();
                 }
-                // 涟漪：每拍从脚下荡开一圈
                 const beat = Math.floor(t / 1.6);
                 if (beat !== lastBeat) { ripples.push(t); lastBeat = beat; }
                 ripples = ripples.filter(r0 => t - r0 < 5 && t >= r0);
                 ripples.forEach((r0) => {
                     const u = (t - r0) / 5;
-                    b.strokeStyle = rgba('cyan', 0.6 * (1 - u)); b.lineWidth = 1.5;
-                    b.beginPath(); b.ellipse(W * 0.5, hy + 6, 40 + u * W * 0.4, (40 + u * W * 0.4) * 0.08, 0, 0, Math.PI * 2); b.stroke();
+                    const r = 30 + u * W * 0.45;
+                    b.strokeStyle = rgba('cyan', 0.5 * (1 - u)); b.lineWidth = 1.5;
+                    b.beginPath(); b.ellipse(cx, fy, r, r * 0.16, 0, 0, Math.PI * 2); b.stroke();
                 });
-                // 歌词：左下两行
+                // 人物
+                const fig = soar ? P.util.figure(ctx, eng, 'flyFull', 'full', P.util.FULL) : P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL);
+                const art = fig.art;
+                if (art) {
+                    const fh = H * (soar ? 0.56 : 0.46), fw = fh * art.w / art.h;
+                    const lift = soar ? H * 0.06 + Math.sin(t * 0.9) * 8 + (1 - prog(lt, 0, 2.5, ease.outCubic)) * H * 0.1 : 0;
+                    const fx = cx - fw / 2, top = fy - fh - lift;
+                    if (soar) {
+                        // 腰间光环：后半在人物后面，前半在前面
+                        const ry = top + fh * 0.5, rr = fw * 0.95;
+                        b.strokeStyle = rgba('cyan', 0.85); b.lineWidth = 2;
+                        b.beginPath(); b.ellipse(cx, ry, rr, rr * 0.2, 0, Math.PI, Math.PI * 2); b.stroke();
+                    }
+                    // 倒影
+                    a.save(); a.globalAlpha = soar ? 0.12 : 0.22;
+                    const slices = 40, rh = fh * 0.6;
+                    for (let i = 0; i < slices; i += 1) {
+                        const sy = art.canvas.height * (1 - (i + 1) / slices), sh = art.canvas.height / slices;
+                        const off = Math.sin(t * 2 + i * 0.6) * (1 + i * 0.12);
+                        a.save(); a.translate(fx + off, fy + lift * 0.5 + rh * i / slices); a.scale(1, -1);
+                        a.drawImage(art.canvas, 0, sy, art.canvas.width, sh, 0, -rh / slices, fw, rh / slices);
+                        a.restore();
+                    }
+                    a.restore();
+                    P.util.drawCel(a, b, art, fx, top, fw, fh, { glow: 0.6, tint: soar ? '#ff9cc8' : '#9fe8ff', alpha: prog(lt, 0, 0.8) });
+                    if (soar) {
+                        const ry = top + fh * 0.5, rr = fw * 0.95;
+                        b.strokeStyle = rgba('cyan', 0.95); b.lineWidth = 2.5;
+                        b.beginPath(); b.ellipse(cx, ry, rr, rr * 0.2, 0, 0, Math.PI); b.stroke();
+                    }
+                }
+                // 左上：小字 + 空心巨字（唱到的字填上颜色）
                 if (line) {
-                    const upper = isLatin(line.fullText);
+                    const { upper, pre, big } = labelAndWord(line);
+                    const x = W * 0.035, y0 = H * 0.17;
                     a.save(); a.globalAlpha = k;
-                    const size = fit(a, display(line.fullText, upper), 'display', 900, W * 0.42, 52, 22);
-                    P.util.typeWords(a, wordsOf(line), t, W * 0.035, H * 0.86, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.35), upper });
+                    a.font = font('mono', 12, 700); a.fillStyle = rgba(soar ? 'pink' : 'bone', 0.8);
+                    if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);
+                    const text = big.map(w => display(w.text, upper)).join('');
+                    const size = fit(a, text, 'display', 900, W * 0.5, H * 0.13, 30);
+                    const col = soar ? 'pink' : '#7f9cc8';
+                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba(col, soar ? 0.9 : 0.55), outline: rgba(col, 0.6), upper, pop: false });
                     a.restore();
                 }
-                P.util.plateFrame(a, f, W, H, { tag: 'STILL WATER', accent: 'cyan' });
+                hud.label(a, `SURFACE DEPTH  ${(12 + f.audio.power * 3).toFixed(1)} M  //  MIRROR LAKE`, W * 0.965, H * 0.86, { size: 9, align: 'right', colour: rgba('bone', 0.35) });
+                P.util.plateFrame(a, f, W, H, { tag: soar ? 'ASCENSION' : 'STILL WATER', accent: soar ? 'pink' : 'cyan' });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.4 });
-                return { bloom: 0.5, halation: 0.05, vignette: 0.65, threshold: 1.0 };
+                return { bloom: 0.55, halation: 0.03, vignette: 0.7, threshold: 1.0 };
+            }
+        };
+    });
+
+    /* ───────────── 星海 cloudsea（灰色云海 + 中间一颗爆亮的星，左下小字 + 巨字） ───────────── */
+
+    P.register('cloudsea', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+uniform float uT; uniform float uHorizon; uniform vec2 uStar; uniform float uFlare; uniform float uDark;
+void main() {
+    vec2 px = fragPx();
+    float Hh = uRes.y / uScale, Ww = uRes.x / uScale;
+    float hy = uHorizon;
+    // 天空：上灰下更亮，接近原版那种雾灰
+    vec3 col = mix(vec3(0.16, 0.16, 0.17), vec3(0.06, 0.06, 0.065), smoothstep(hy, 0.0, px.y));
+    if (px.y > hy) {
+        // 透视云海：越近越大，起伏的云头受光、背面发暗
+        float z = 120.0 / max(px.y - hy, 0.5);
+        vec2 q = vec2((px.x - Ww * 0.5) * z / 320.0, z + uT * 0.05) * 2.2;
+        float n = fbm(q);
+        float m = fbm(q * 2.3 + vec2(n * 1.2, 0.0));
+        float n2 = fbm(q + vec2(0.0, 0.05));
+        float ridge = smoothstep(0.3, 0.8, n * 0.65 + m * 0.45);
+        // 朝光的一面亮：用沿视线方向的差分当坡度
+        float slope = clamp((n - n2) * 14.0, -1.0, 1.0);
+        ridge = clamp(ridge * (0.75 + 0.5 * slope), 0.0, 1.0);
+        float dist = clamp((px.y - hy) / (Hh - hy), 0.0, 1.0);
+        vec3 lo = vec3(0.03, 0.03, 0.035), hi = vec3(0.32, 0.32, 0.34);
+        col = mix(lo, hi, ridge * (0.45 + 0.55 * (1.0 - dist)));
+        col = mix(col, vec3(0.13, 0.13, 0.14), exp(-(px.y - hy) / 40.0) * 0.8);
+        col *= 1.0 - uDark * dist * 0.6;
+    }
+    // 星：核 + 光晕 + 水平拉丝
+    vec2 d = px - uStar;
+    float r = length(d);
+    vec3 starCol = vec3(1.0, 0.86, 0.95);
+    col += starCol * (exp(-r * r / (40.0 * uFlare)) * 6.0 + exp(-r / (60.0 * uFlare)) * 0.5 + exp(-r / 260.0) * 0.12);
+    col += starCol * exp(-abs(d.y) / 2.0) * exp(-abs(d.x) / (260.0 * uFlare)) * 1.2;
+    col += starCol * exp(-abs(d.x) / 2.5) * exp(-abs(d.y) / (90.0 * uFlare)) * 0.6;
+    gl_FragColor = vec4(col, 1.0);
+}`, { uT: { value: 0 }, uHorizon: { value: 300 }, uStar: { value: new eng.T.Vector2() }, uFlare: { value: 1 }, uDark: { value: 0 } });
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const v = f.entry.variant;
+                const star = [W * 0.5, H * (v === 1 ? 0.5 : 0.56)];
+                const flare = 0.8 + f.audio.impact * 0.8 + Math.sin(t * 1.7) * 0.08 + prog(lt, 0, 0.6) * 0.2;
+                bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare, uDark: v === 1 ? 0.6 : 0 }).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                // 变体 1：星的上方一个很小的飞起的 Nova
+                if (v === 1 && ctx.art?.flyFull?.ready) {
+                    const art = P.util.figure(ctx, eng, 'flyFull', 'full', P.util.FULL).art;
+                    if (art) {
+                        const h = H * 0.12, w = h * art.w / art.h;
+                        const rise = prog(lt, 0, Math.max(3, f.entry.end - f.entry.start), ease.inOutSine);
+                        P.util.drawCel(a, b, art, star[0] + W * 0.02 - w / 2, star[1] - H * 0.3 - rise * H * 0.08, w, h, { glow: 0.8, tint: '#ffd2e4' });
+                    }
+                }
+                const line = f.line;
+                if (line) {
+                    const k = P.util.lineIn(f, line);
+                    const { upper, pre, big } = labelAndWord(line);
+                    const x = W * 0.035, y0 = H * 0.74;
+                    a.save(); a.globalAlpha = k;
+                    a.font = font('mono', 12, 700); a.fillStyle = rgba('cyan', 0.85);
+                    if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);
+                    const text = big.map(w => display(w.text, upper)).join('');
+                    const size = fit(a, text, 'display', 900, W * 0.62, H * 0.12, 30);
+                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.45), upper });
+                    a.restore();
+                }
+                P.util.plateFrame(a, f, W, H, { tag: 'STARRY OCEAN', accent: 'pink' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.3 });
+                return { bloom: 0.8, halation: 0.05, vignette: 0.5, threshold: 0.9, grain: 0.6 };
             }
         };
     });

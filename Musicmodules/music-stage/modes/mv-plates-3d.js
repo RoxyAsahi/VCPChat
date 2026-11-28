@@ -324,7 +324,7 @@ void main() {
                 P.util.plateFrame(a, f, W, H, { tag: 'GRAVITATIONAL VEIL', accent: 'gold' });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.6 });
-                return { bloom: 0.5, halation: 0.04, ca: 0.2 + f.audio.impact * 0.8, vignette: 0.6, threshold: 1.0 };
+                return { bloom: 0.32, halation: 0, ca: 0.2 + f.audio.impact * 0.8, vignette: 0.6, threshold: 1.0 };
             }
         };
     });

@@ -371,7 +371,7 @@ void main() {
                     drawCel(a, b, art, x, y, w, h, { glow: 0.8 });
                     if (line) {
                         const rows = splitRows(a, line, 120, 'display', upper);
-                        const size = rowsFit(a, rows, W * 0.5, upper ? 120 : 110, 'display', upper);
+                        const size = rowsFit(a, rows, W * 0.5, H * (upper ? 0.13 : 0.12), 'display', upper);
                         const tx = W * 0.07, ty = H * 0.48;
                         hud.label(a, f.entry.kind === 'chorus' ? 'NOW FLYING' : 'NOW PLAYING', tx + 4, ty - size * 1.05, { size: 11, colour: rgba('bone', 0.6), weight: 600 });
                         typeWords(a, rows[0], t, tx, ty, { size, upper, fill: rgba('bone', 1), outline: rgba('bone', 0.3) });
@@ -405,7 +405,7 @@ void main() {
                         const words = wordsOf(line);
                         const third = Math.ceil(words.length / 3);
                         const rows = [words.slice(0, third), words.slice(third, third * 2), words.slice(third * 2)].filter(r => r.length);
-                        const size = rowsFit(a, rows, W * 0.37, upper ? 64 : 68, 'display', upper);
+                        const size = rowsFit(a, rows, W * 0.37, H * (upper ? 0.09 : 0.1), 'display', upper);
                         const cols = [['bone', 1], ['cyan', 1], ['pink', 1]];
                         hud.label(a, 'OPTICAL LOCK ENGAGED  //  HOLD THIS LINE', tx, H * 0.5 - size * rows.length * 0.55 - 14, { size: 10, colour: rgba('bone', 0.5) });
                         rows.forEach((r, i) => typeWords(a, r, t, tx, H * 0.5 - size * rows.length * 0.55 + size * (i + 0.95), { size, upper, fill: rgba(cols[i][0], 1), outline: rgba(cols[i][0], 0.28) }));
@@ -502,7 +502,7 @@ void main() {
     register('kinetic', (ctx) => {
         const { eng } = ctx;
         const bg = new eng.Pass(`
-uniform float uT; uniform float uWash; uniform vec3 uWashCol; uniform float uLines; uniform float uWarp;
+uniform float uT; uniform float uWash; uniform vec3 uWashCol; uniform float uLines; uniform float uWarp; uniform float uGrey;
 void main() {
     vec2 px = fragPx();
     vec3 col = vec3(0.004, 0.004, 0.008);
@@ -522,8 +522,11 @@ void main() {
     vec2 g = 60.0 - abs(mod(px + vec2(uT * 12.0, 0.0), 120.0) - 60.0);
     col += vec3(0.012, 0.015, 0.025) * pxLine(min(g.x, g.y), 1.0);
     col += uWashCol * uWash * (0.4 + 0.6 * vUv.y);
+    // 灰底版（原版 BO / VOYAGE 那种雾灰）
+    vec2 dd = vUv - vec2(0.5, 0.6);
+    col = mix(col, vec3(0.07, 0.07, 0.075) * (1.0 - dot(dd, dd) * 1.2) + fbm(px * 0.004 + uT * 0.02) * 0.02, uGrey);
     gl_FragColor = vec4(col, 1.0);
-}`, { uT: { value: 0 }, uWash: { value: 0 }, uWashCol: { value: new eng.T.Vector3() }, uLines: { value: 1 }, uWarp: { value: 0 } });
+}`, { uT: { value: 0 }, uWash: { value: 0 }, uWashCol: { value: new eng.T.Vector3() }, uLines: { value: 1 }, uWarp: { value: 0 }, uGrey: { value: 0 } });
         const PALS = ['bone', 'pink', 'cyan'];
         return {
             render(f, out) {
@@ -539,7 +542,8 @@ void main() {
                 const curW = words[cur];
                 const slam = curW ? prog(t, curW.start - 0.06, curW.start + 0.16, ease.outExpo) : 1;
                 const wash = curW ? (1 - prog(t, curW.start, curW.start + 0.35)) * 0.06 : 0;
-                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1, uWarp: 0.55 + impact * 0.8 }).render(out);
+                const grey = f.entry.variant === 2 ? 1 : 0;
+                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey), uGrey: grey }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
@@ -610,186 +614,163 @@ void main() {
 
     register('paper', (ctx) => {
         const { eng } = ctx;
+        // 整屏米色纸：细方格 + 纤维 + 四角微暗
         const bg = new eng.Pass(`
-uniform vec3 uPaper; uniform vec3 uDesk; uniform vec4 uSheet; uniform float uRot; uniform float uT;
+uniform vec3 uPaper; uniform float uT;
 void main() {
     vec2 px = fragPx();
-    // 桌面：深色木纹
-    float grain = fbm(vec2(px.x * 0.004, px.y * 0.06));
-    vec3 col = uDesk * (0.75 + 0.5 * grain);
-    // 纸（旋转矩形）
-    vec2 c = (uSheet.xy + uSheet.zw) * 0.5;
-    vec2 h = (uSheet.zw - uSheet.xy) * 0.5;
-    vec2 p = px - c;
-    float cs = cos(-uRot), sn = sin(-uRot);
-    p = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y);
-    vec2 q = abs(p) - h;
-    float d = max(q.x, q.y);
-    // 投影
-    float sh = 1.0 - smoothstep(-10.0, 40.0, d - 6.0);
-    col *= 1.0 - 0.45 * sh;
-    float inside = 1.0 - smoothstep(-0.6 / uScale, 0.6 / uScale, d);
-    float fib = fbm(p * 0.035) * 0.6 + fbm(p * 0.2) * 0.4;
-    vec3 paper = uPaper * (0.93 + 0.09 * fib);
-    paper *= 1.0 - 0.06 * smoothstep(-160.0, 0.0, d);
-    col = mix(col, paper, inside);
+    float fib = fbm(px * 0.03) * 0.6 + fbm(px * 0.22) * 0.4;
+    vec3 col = uPaper * (0.94 + 0.07 * fib);
+    vec2 g = 12.0 - abs(mod(px, 24.0) - 12.0);
+    col -= vec3(0.025, 0.02, 0.012) * pxLine(min(g.x, g.y), 0.8);
+    vec2 d = vUv - 0.5;
+    col *= 1.0 - dot(d, d) * 0.35;
     gl_FragColor = vec4(col, 1.0);
-}`, { uPaper: { value: new eng.T.Vector3() }, uDesk: { value: new eng.T.Vector3() }, uSheet: { value: new eng.T.Vector4() }, uRot: { value: 0 }, uT: { value: 0 } });
+}`, { uPaper: { value: new eng.T.Vector3() }, uT: { value: 0 } });
+        const INK = 'rgba(30,30,40,0.92)', FAINT = 'rgba(40,40,52,0.5)', RED = '#d23a5e';
+        // 打字机：按词的时间逐字敲出来，返回已敲出的字符串和是否敲完
+        const typed = (line, t) => {
+            if (!line || t < line.startTime - 0.05) return { s: '', done: false };
+            const words = wordsOf(line);
+            let s = '';
+            for (const w of words) {
+                const gs = E.graphemes(w.text);
+                const k = clamp((t - w.start) / Math.max(0.08, (w.end - w.start) * 0.8));
+                s += gs.slice(0, Math.round(gs.length * k)).join('');
+                if (k < 1) return { s, done: false };
+            }
+            return { s, done: true };
+        };
+        const box = (a, x, y, on, label, k) => {
+            a.strokeStyle = INK; a.lineWidth = 1; a.strokeRect(x, y - 10, 12, 12);
+            if (on > 0) {
+                a.strokeStyle = RED; a.lineWidth = 2; a.beginPath();
+                a.moveTo(x - 1, y - 5); a.lineTo(x + 4, y + 1);
+                if (on > 0.5) a.lineTo(x + 15, y - 15);
+                a.stroke();
+            }
+            a.font = font('mono', 10, 700); a.fillStyle = FAINT; a.fillText(label, x + 20, y);
+            void k;
+        };
         return {
             render(f, out) {
-                const { W, H, t, lt } = f;
-                const rot = -0.022 + 0.01 * Math.sin(f.entry.index);
-                const push = 1 + 0.03 * f.p;
-                const sw = Math.min(W * 0.78, H * 1.2) * push, sh = H * 0.84 * push;
-                const scx = W / 2 + Math.sin(lt * 0.25) * 6, scy = H / 2 + 10;
-                bg.set({ uPaper: linear('#efe7d6'), uDesk: linear('#2a1a12'), uSheet: [scx - sw / 2, scy - sh / 2, scx + sw / 2, scy + sh / 2], uRot: rot, uT: t }).render(out);
+                const { t, lt } = f;
+                bg.set({ uPaper: linear('#ebe4d4'), uT: t }).render(out);
                 const [la] = eng.layers;
                 const a = la.clear();
-                a.save();
-                a.translate(scx, scy);
-                a.rotate(rot);
-                a.translate(-sw / 2, -sh / 2);
-                const m = 56;
-                const ink = 'rgba(28,30,52,0.92)';
-                const faint = 'rgba(40,40,60,0.45)';
-                // 页眉
-                a.fillStyle = ink;
-                a.font = font('sans', 34, 900);
-                a.fillText('航行日志', m, m + 30);
-                a.font = font('mono', 13, 500);
-                a.fillStyle = faint;
-                a.fillText('VOYAGE LOG  ·  FORM 07-N  ·  NOVA', m + 160, m + 26);
-                a.textAlign = 'right';
-                a.fillText(`No. ${String(f.entry.index + 1).padStart(4, '0')}`, sw - m, m + 26);
-                a.textAlign = 'left';
-                a.fillStyle = 'rgba(28,30,52,0.85)';
-                a.fillRect(m, m + 48, sw - m * 2, 2);
-                a.fillRect(m, m + 54, sw - m * 2, 0.8);
-                // 栏位
-                // 前面已经写好的两行也在纸上（墨色淡一点），这一镜的句子接着往下写
-                const earlier = (f.prevLines || []).slice(0, Math.max(0, 4 - f.shot.length)).reverse();
-                const fields = earlier.concat(f.shot);
-                const top = m + 110;
-                const rowH = Math.min(132, (sh - top - 170) / Math.max(3, fields.length));
-                // 左边红色页边线、装订孔
-                a.fillStyle = 'rgba(200,40,80,0.35)';
-                a.fillRect(m - 18, m + 70, 1.2, sh - m * 2 - 90);
-                a.fillStyle = 'rgba(42,26,18,0.55)';
-                for (let i = 0; i < 3; i += 1) { a.beginPath(); a.arc(22, sh * (0.25 + i * 0.25), 7, 0, Math.PI * 2); a.fill(); }
-                // 右上角：航线草图（随镜头号变化的星点和虚线）
-                {
-                    const R = E.rng(f.entry.index * 7 + 3);
-                    const bx = sw - m - 260, by = m + 74, bw = 240, bh = 118;
-                    a.strokeStyle = 'rgba(40,40,70,0.3)'; a.lineWidth = 1; a.strokeRect(bx, by, bw, bh);
-                    for (let gx = 1; gx < 6; gx += 1) hud.rule(a, bx + bw * gx / 6, by, bx + bw * gx / 6, 'rgba(0,0,0,0)');
-                    a.setLineDash([4, 5]); a.strokeStyle = 'rgba(28,30,70,0.6)'; a.lineWidth = 1.4; a.beginPath();
-                    const pts = [];
-                    for (let k = 0; k < 6; k += 1) pts.push([bx + 16 + (bw - 32) * k / 5, by + 20 + R() * (bh - 40)]);
-                    const draw = prog(lt, 0.2, 2.5, ease.inOutSine) * (pts.length - 1);
-                    pts.forEach(([px, py], k) => { if (k <= draw) (k ? a.lineTo(px, py) : a.moveTo(px, py)); });
-                    a.stroke(); a.setLineDash([]);
-                    pts.forEach(([px, py], k) => {
-                        if (k > draw) return;
-                        a.fillStyle = k === pts.length - 1 ? '#c8284f' : 'rgba(28,30,70,0.8)';
-                        a.beginPath(); a.arc(px, py, k === pts.length - 1 ? 4.5 : 2.6, 0, Math.PI * 2); a.fill();
-                    });
-                    a.font = font('mono', 11, 500); a.fillStyle = faint;
-                    a.fillText(`ROUTE ${String(f.entry.index).padStart(2, '0')}  ·  ${(10 + R() * 50).toFixed(3)}N ${(R() * 180).toFixed(3)}E`, bx, by + bh + 18);
-                }
-                fields.forEach((line, i) => {
-                    const y = top + i * rowH;
-                    a.font = font('mono', 12, 600);
-                    a.fillStyle = faint;
-                    a.fillText(`${String(i + 1).padStart(2, '0')}  /  ENTRY`, m, y + 4);
-                    a.fillStyle = 'rgba(40,40,70,0.25)';
-                    a.fillRect(m, y + rowH * 0.72, sw - m * 2, 1);
-                    // 手写：按唱的进度揭开
-                    const words = wordsOf(line);
-                    const text = line.fullText;
-                    const size = fit(a, text, 'kai', 500, sw - m * 2 - 20, Math.min(58, rowH * 0.42), 22);
-                    a.font = font('kai', size, 500);
-                    const full = a.measureText(text).width;
-                    let shown = 0;
-                    if (t >= line.startTime) {
-                        let acc = 0;
-                        for (const w of words) {
-                            const ww = a.measureText(w.text).width;
-                            shown = acc + ww * ease.inOutSine(sung(w, t));
-                            if (t < w.end) break;
-                            acc += ww;
-                            shown = acc;
-                        }
-                    }
-                    if (shown > 0) {
-                        a.save();
-                        a.beginPath(); a.rect(m + 10, y + 8, Math.min(full, shown) + 6, rowH * 0.72); a.clip();
-                        a.fillStyle = 'rgba(20,26,70,0.9)';
-                        a.fillText(text, m + 12, y + rowH * 0.62);
-                        a.restore();
-                        // 笔尖
-                        if (shown < full && t < line.endTime) {
-                            a.fillStyle = 'rgba(20,26,70,0.7)';
-                            a.beginPath(); a.arc(m + 12 + shown, y + rowH * 0.62 - size * 0.2, 2.5, 0, Math.PI * 2); a.fill();
-                        }
-                    }
-                    const tr = translationOf(line);
-                    if (tr && t > line.startTime + 0.4) {
-                        a.font = font('mono', 13, 500);
-                        a.fillStyle = `rgba(40,40,60,${0.55 * prog(t, line.startTime + 0.4, line.startTime + 1.0)})`;
-                        a.fillText(fitStr(a, tr, sw - m * 2 - 30), m + 14, y + rowH * 0.72 + 20);
-                    }
-                    // 勾选框：唱完打勾
-                    const bx = sw - m - 18, by = y - 8;
-                    a.strokeStyle = faint; a.lineWidth = 1.2; a.strokeRect(bx, by, 16, 16);
-                    const tick = prog(t, line.endTime - 0.1, line.endTime + 0.25);
-                    if (tick > 0) {
-                        a.strokeStyle = 'rgba(200,40,80,0.9)'; a.lineWidth = 2.4; a.beginPath();
-                        a.moveTo(bx + 3, by + 8); a.lineTo(bx + 3 + 4 * Math.min(1, tick * 2), by + 8 + 5 * Math.min(1, tick * 2));
-                        if (tick > 0.5) a.lineTo(bx + 7 + 9 * (tick - 0.5) * 2, by + 13 - 14 * (tick - 0.5) * 2);
-                        a.stroke();
-                    }
+                // 整张表按 1.3 倍画（原版表格字都不小）
+                const S = 1.3, W = f.W / S, H = f.H / S;
+                const x0 = W * 0.05, x1 = W * 0.95, y0 = H * 0.2;
+                const drift = Math.sin(lt * 0.3) * 3;
+                a.save(); a.scale(S, S); a.translate(drift, 0);
+                // 装订孔
+                a.fillStyle = 'rgba(20,20,26,0.9)';
+                [0.22, 0.48, 0.74].forEach(v => { a.beginPath(); a.arc(W * 0.025, H * v, 7, 0, Math.PI * 2); a.fill(); });
+                // 表头：黑底白字 FORM 3.1-A + 标题，右边 LOGGED 方章
+                a.fillStyle = 'rgba(22,22,28,0.95)'; a.fillRect(x0, y0, x1 - x0, 30);
+                a.font = font('display', 20, 900); a.fillStyle = '#f3ede0'; a.fillText('FORM 3.1-A', x0 + 12, y0 + 22);
+                a.font = font('mono', 10, 700); a.fillText('ORBITAL DEPARTURE & MEMORY RELEASE RECORD', x0 + 170, y0 + 13);
+                a.font = font('mono', 9, 500); a.fillStyle = 'rgba(243,237,224,0.6)'; a.fillText('LINER NOTES EDITION  //  CARBON COPY  //  VCP-MV', x0 + 170, y0 + 25);
+                a.save(); a.translate(x1 - 120, y0 + 46); a.rotate(-0.04);
+                a.strokeStyle = INK; a.lineWidth = 2; a.strokeRect(0, -18, 110, 30);
+                a.font = font('display', 16, 900); a.fillStyle = INK; a.fillText('LOGGED', 14, 3);
+                a.font = font('mono', 7, 600); a.fillText(`NO. ${String(f.entry.index + 1).padStart(3, '0')}  CERTIFIED`, 18, 10); a.restore();
+                // 表头下的三栏小字
+                const meta = [['ISSUED BY', 'DEPT. OF STARLIGHT DEPARTURES'], ['REF. CODE', `NVA-${String(f.entry.index).padStart(3, '0')}/${(f.track.title || 'X').length}`], ['SEASON', 'LAST WINTER']];
+                meta.forEach(([k, v], i) => {
+                    const mx = x0 + i * W * 0.17;
+                    a.font = font('mono', 8, 600); a.fillStyle = FAINT; a.fillText(k, mx, y0 + 46);
+                    a.font = font('mono', 10, 700); a.fillStyle = INK; a.fillText(v, mx, y0 + 60);
                 });
-                // 页脚
-                a.font = font('mono', 11, 500);
-                a.fillStyle = faint;
-                a.fillText(`${(f.track.title || '').slice(0, 40)}  ·  ${hud.timecode(t)}`, m, sh - m + 6);
-                hud.barcode(a, sw - m - 150, sh - m - 10, 150, 18, f.entry.index * 3 + 1, 'rgba(28,30,52,0.6)');
-                // 贴纸：Nova Q 版
-                const chibi = ctx.art?.chibi;
-                if (chibi?.ready) {
-                    const st = prog(lt, 0.5, 0.75, ease.outBack);
-                    const s = 190 * (1.4 - 0.4 * st);
-                    const cx = sw - m - 120, cy = sh - m - 150;
-                    a.save();
-                    a.globalAlpha = Math.min(1, st * 2);
-                    a.translate(cx, cy); a.rotate(0.12);
-                    a.shadowColor = 'rgba(0,0,0,0.25)'; a.shadowBlur = 8; a.shadowOffsetY = 3;
-                    a.fillStyle = '#fff';
-                    roundRect(a, -s / 2 - 8, -s / 2 - 8, s + 16, s + 16, 18); a.fill();
-                    a.shadowColor = 'transparent';
-                    a.drawImage(chibi.img, -s / 2, -s / 2, s, s);
+                hud.rule(a, x0, y0 + 70, x1, 'rgba(30,30,40,0.5)');
+                const lines = f.shot.length ? f.shot : (f.line ? [f.line] : []);
+                const l1 = lines[0] || f.line;
+                // 第二栏：这一镜的第二句；没有就放上一句（已经写好的）
+                const l2 = lines[1] || (f.prevLines || [])[0] || null;
+                const upper1 = l1 && isLatin(l1.fullText);
+                // 1. REALIZATION：打字机第一句 + 光标 + 译文
+                const sec = (n, name, hint, y) => {
+                    a.font = font('mono', 9, 700); a.fillStyle = INK; a.fillText(`${n}. ${name}`, x0, y);
+                    a.font = font('mono', 8, 500); a.fillStyle = FAINT; a.fillText(hint, x0 + 150, y);
+                };
+                const yA = H * 0.36;
+                sec(1, 'REALIZATION', '(state the threshold between greeting and farewell)', yA);
+                const ty1 = typed(l1, t);
+                a.font = font('mono', upper1 ? 24 : 26, 600); a.fillStyle = INK;
+                const tx = x0 + 40;
+                a.fillText(ty1.s, tx, yA + 38);
+                const cw = a.measureText(ty1.s).width;
+                if (l1 && !ty1.done && (t * 2.2) % 1 < 0.6) a.fillRect(tx + cw + 2, yA + 18, 2.5, 26);
+                hud.rule(a, x0 + 30, yA + 46, x0 + (x1 - x0) * 0.62, 'rgba(30,30,40,0.35)');
+                const tr1 = l1 && translationOf(l1);
+                if (tr1) { a.font = font('sans', 12, 500); a.fillStyle = FAINT; a.fillText(fitStr(a, tr1, W * 0.5), tx, yA + 64); }
+                // 2. EQUIVALENCE：四个勾选框，第一句唱到一半开始逐个打勾
+                const yB = H * 0.49;
+                sec(2, 'EQUIVALENCE', '', yB);
+                const labels = ['GREETING', 'MEMORY', 'HELLO = GOODBYE', 'PERMANENT'];
+                const lp = l1 ? clamp((t - l1.startTime) / Math.max(0.5, l1.endTime - l1.startTime)) : 0;
+                labels.forEach((lab, i) => {
+                    const on = (i === 2 || i === 3) ? clamp((lp - (i === 2 ? 0.55 : 0.85)) * 8) : 0;
+                    box(a, x0 + 150 + i * W * 0.12, yB + 1, on, lab, lp);
+                });
+                // 3. DEPARTURE ACTION：第二句（下一句）打字 + 粉色译文
+                const yC = H * 0.57;
+                sec(3, 'DEPARTURE ACTION', '', yC);
+                const ty2 = typed(l2, t);
+                if (l2) {
+                    a.font = font('mono', 18, 600); a.fillStyle = INK; a.fillText(fitStr(a, ty2.s, W * 0.5), x0 + 14, yC + 34);
+                    if (!ty2.done && ty2.s && (t * 2.2) % 1 < 0.6) a.fillRect(x0 + 16 + a.measureText(ty2.s).width, yC + 18, 2, 20);
+                    const tr2 = translationOf(l2);
+                    if (tr2 && ty2.done) { a.font = font('sans', 11, 500); a.fillStyle = 'rgba(210,58,94,0.75)'; a.fillText(fitStr(a, tr2, W * 0.45), x0 + 14, yC + 54); }
+                }
+                hud.rule(a, x0, yC + 40, x0 + (x1 - x0) * 0.42, 'rgba(30,30,40,0.3)');
+                // 4. SIGNATURE：签名在后半段写出来
+                const yD = H * 0.72;
+                sec(4, 'SIGNATURE OF VOYAGER', '', yD);
+                const sk = prog(lt, Math.max(1.5, (f.entry.end - f.entry.start) * 0.45), Math.max(2.6, (f.entry.end - f.entry.start) * 0.6), ease.inOutSine);
+                if (sk > 0) {
+                    a.save(); a.beginPath(); a.rect(x0 + 10, yD + 8, 220 * sk, 50); a.clip();
+                    a.font = font('serif', 34, 400, 'italic'); a.fillStyle = INK; a.fillText('Nova', x0 + 20, yD + 44);
                     a.restore();
                 }
-                // 红章：这一镜唱完盖上
-                const last = f.shot[f.shot.length - 1];
-                if (last) {
-                    const k = prog(t, last.endTime + 0.1, last.endTime + 0.35, ease.outBack);
-                    if (k > 0) {
-                        a.save();
-                        a.translate(m + 120, sh - m - 70); a.rotate(-0.25);
-                        a.scale(1.5 - 0.5 * k, 1.5 - 0.5 * k);
-                        a.globalAlpha = Math.min(1, k * 1.5) * 0.8;
-                        a.strokeStyle = '#c8284f'; a.lineWidth = 3;
-                        a.beginPath(); a.arc(0, 0, 44, 0, Math.PI * 2); a.stroke();
-                        a.beginPath(); a.arc(0, 0, 37, 0, Math.PI * 2); a.lineWidth = 1; a.stroke();
-                        a.fillStyle = '#c8284f'; a.font = font('narrow', 20, 700); a.textAlign = 'center';
-                        a.fillText('NOVA', 0, 7);
-                        a.restore();
-                    }
+                hud.rule(a, x0, yD + 52, x0 + (x1 - x0) * 0.3, 'rgba(30,30,40,0.45)');
+                a.font = font('mono', 8, 500); a.fillStyle = FAINT; a.fillText('SIGN HERE  ·  VOYAGER ID / NOVA', x0, yD + 66);
+                // 右边：接触印记草图框（Nova 侧脸线稿，深墨 + 粉）
+                const bx = W * 0.6, by = H * 0.53, bw = W * 0.35, bh = H * 0.3;
+                a.fillStyle = 'rgba(250,247,240,0.9)'; a.fillRect(bx, by, bw, bh);
+                a.strokeStyle = 'rgba(30,30,40,0.6)'; a.lineWidth = 1; a.strokeRect(bx, by, bw, bh);
+                a.fillStyle = 'rgba(22,22,28,0.9)'; a.fillRect(bx, by, bw, 14);
+                a.font = font('mono', 8, 700); a.fillStyle = '#f3ede0'; a.fillText('CONTACT & TACTILE IMPRINT', bx + 6, by + 10);
+                a.textAlign = 'right'; a.fillText('SKETCH 01', bx + bw - 6, by + 10); a.textAlign = 'left';
+                const fig = figure(ctx, eng, 'bustSide', 'bust', BUST);
+                const ln = fig.rec?.ready ? neon(eng, fig.rec, fig.key, fig.opts, [[0, '#2a2a36'], [1, '#d23a5e']]) : null;
+                if (ln) {
+                    const h = bh - 26, w = h * ln.w / ln.h;
+                    const dk = prog(lt, 0.3, 2.5, ease.inOutCubic);
+                    a.save(); a.beginPath(); a.rect(bx + 1, by + 15, bw - 2, (bh - 16) * dk); a.clip();
+                    a.globalAlpha = 0.85; a.drawImage(ln.tinted, bx + bw / 2 - w / 2, by + 20, w, h); a.restore();
+                }
+                // 底部：距离读数，越来越远
+                hud.rule(a, x0, H * 0.86, x1, 'rgba(30,30,40,0.4)');
+                a.font = font('mono', 8, 500); a.fillStyle = FAINT; a.fillText('* "Softly let go" includes irreversible orbital drift. Do not return.', x0, H * 0.88);
+                const ly = (0.01 + Math.max(0, lt - 1) * 0.4 * (1 + f.p * 8));
+                a.font = font('mono', 18, 700); a.fillStyle = INK; a.textAlign = 'right';
+                a.fillText(`${ly.toFixed(2)} ly`, x1, H * 0.885); a.textAlign = 'left';
+                a.font = font('mono', 8, 600); a.fillStyle = FAINT; a.fillText('5. SEPARATION', x1 - 200, H * 0.885);
+                // RELEASED 粉章：快结束时盖下来
+                const rk = prog(lt, Math.max(2, (f.entry.end - f.entry.start) * 0.7), Math.max(2.2, (f.entry.end - f.entry.start) * 0.7) + 0.18, ease.outBack);
+                if (rk > 0) {
+                    a.save(); a.translate(W * 0.47, H * 0.76); a.rotate(-0.12); a.scale(1.6 - 0.6 * rk, 1.6 - 0.6 * rk);
+                    a.globalAlpha = Math.min(1, rk * 1.5) * 0.85;
+                    a.strokeStyle = RED; a.lineWidth = 3; a.strokeRect(-92, -26, 184, 46);
+                    a.lineWidth = 1; a.strokeRect(-86, -20, 172, 34);
+                    a.font = font('display', 26, 900); a.fillStyle = RED; a.textAlign = 'center'; a.fillText('RELEASED', 0, 7);
+                    a.restore();
                 }
                 a.restore();
+                plateFrame(a, f, f.W, f.H, { tag: 'MEMORY RELEASE RECORD', accent: '#d23a5e', dark: false });
                 eng.comp(la.upload(), out);
-                return { bloom: 0.15, threshold: 1.4, halation: 0.04, vignette: 0.7, grain: 0.45, ca: 0.05 };
+                return { bloom: 0.1, threshold: 1.5, halation: 0, vignette: 0.35, grain: 0.5, ca: 0.04 };
             }
         };
     });
