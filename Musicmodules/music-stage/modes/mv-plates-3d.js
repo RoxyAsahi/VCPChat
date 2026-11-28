@@ -31,13 +31,13 @@ void main() {
     vec3 dir = normalize(cross(fn, normalize(vec3(0.31, 1.0, 0.17) + fn.zxy * 0.6)));
     float s = sin(dot(vL, dir) * uFreq);
     float aa = fwidth(dot(vL, dir) * uFreq) * 1.2;
-    float m = smoothstep(-aa, aa, s - 0.1);
+    float m = smoothstep(-aa, aa, s - 0.3);
     vec3 L1 = normalize(vec3(-0.5, 0.8, 0.6)), L2 = normalize(vec3(0.8, -0.2, 0.4));
     float d1 = max(dot(n, L1), 0.0), d2 = max(dot(n, L2), 0.0);
     float fr = pow(1.0 - max(dot(n, vV), 0.0), 3.0);
-    vec3 silver = vec3(0.78, 0.76, 0.80) * (0.35 + 0.75 * d1) + uCyan * d2 * 0.25;
+    vec3 silver = vec3(0.84, 0.83, 0.86) * (0.12 + 0.95 * d1) + uCyan * d2 * 0.25;
     vec3 col = mix(vec3(0.03, 0.025, 0.035), silver, m);
-    col += uPink * fr * (1.4 + uPulse) * (0.4 + 0.6 * m);
+    col += uPink * fr * (0.45 + uPulse) * (0.4 + 0.6 * m);
     float spec = pow(max(dot(reflect(-L1, n), vV), 0.0), 30.0);
     col += vec3(1.0, 0.92, 0.96) * spec * m * 1.6;
     gl_FragColor = vec4(col, 1.0);
@@ -48,14 +48,18 @@ uniform vec3 uPink; uniform float uT; uniform float uPulse;
 varying vec3 vN; varying vec3 vV; varying vec2 vUv;
 void main() {
     vec3 n = normalize(vN);
-    float u = vUv.x * 1100.0 + vUv.y * 6.2831 * 2.0 - uT * 2.0;
+    // 细密的斜绞纹：远处自然糊成金属灰，近处看得见一股股
+    float u = vUv.x * 2100.0 + vUv.y * 6.2831 * 7.0 - uT * 2.0;
     float aa = fwidth(u) * 1.2;
-    float m = smoothstep(-aa, aa, sin(u) - 0.05);
-    vec3 L1 = normalize(vec3(-0.5, 0.8, 0.6));
+    float m = smoothstep(-aa, aa, sin(u) - 0.1);
+    vec3 L1 = normalize(vec3(-0.5, 0.8, 0.6)), Lp = normalize(vec3(0.9, 0.35, 0.2));
     float d1 = max(dot(n, L1), 0.0);
-    float fr = pow(1.0 - max(dot(n, vV), 0.0), 2.5);
-    vec3 col = mix(vec3(0.04), vec3(0.86, 0.85, 0.88) * (0.3 + 0.8 * d1), m);
-    col += uPink * fr * (0.9 + uPulse);
+    float fr = pow(1.0 - max(dot(n, vV), 0.0), 3.0);
+    vec3 base = vec3(0.86, 0.85, 0.9) * (0.12 + 0.95 * d1);
+    vec3 col = mix(base * 0.08, base, m);
+    float spec = pow(max(dot(reflect(-L1, n), vV), 0.0), 18.0);
+    col += vec3(1.0) * spec * (0.35 + 0.65 * m) * 0.9;
+    col += uPink * (fr * 0.35 + pow(max(dot(n, Lp), 0.0), 3.0) * 0.55) * (0.8 + uPulse) * (0.3 + 0.7 * m);
     gl_FragColor = vec4(col, 1.0);
 }`;
     const ROPE_VS = `
@@ -73,9 +77,9 @@ void main() {
         const T = eng.T;
         const scene = new T.Scene();
         const camera = new T.PerspectiveCamera(34, 16 / 9, 0.1, 100);
-        const uni = () => ({ uFreq: { value: 150 }, uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uCyan: { value: new T.Vector3(...linear('#41e2ff')) }, uPulse: { value: 0 } });
+        const uni = () => ({ uFreq: { value: 175 }, uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uCyan: { value: new T.Vector3(...linear('#41e2ff')) }, uPulse: { value: 0 } });
         const gemMat = new T.ShaderMaterial({ uniforms: uni(), vertexShader: STRIPE_VS, fragmentShader: STRIPE_FS, extensions: { derivatives: true } });
-        const smallMat = new T.ShaderMaterial({ uniforms: { ...uni(), uFreq: { value: 220 } }, vertexShader: STRIPE_VS, fragmentShader: STRIPE_FS, extensions: { derivatives: true } });
+        const smallMat = new T.ShaderMaterial({ uniforms: { ...uni(), uFreq: { value: 320 } }, vertexShader: STRIPE_VS, fragmentShader: STRIPE_FS, extensions: { derivatives: true } });
         const gemGeo = new T.OctahedronGeometry(1.25, 0).toNonIndexed();
         gemGeo.computeVertexNormals();
         gemGeo.scale(1, 1.25, 1);
@@ -86,8 +90,8 @@ void main() {
         const smalls = [];
         for (let i = 0; i < 5; i += 1) { const m = new T.Mesh(smallGeo, smallMat); scene.add(m); smalls.push(m); }
         const ropeMat = new T.ShaderMaterial({ uniforms: { uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uT: { value: 0 }, uPulse: { value: 0 } }, vertexShader: ROPE_VS, fragmentShader: ROPE_FS, extensions: { derivatives: true } });
-        const ringGeo1 = new T.TorusGeometry(2.45, 0.13, 20, 260);
-        const ringGeo2 = new T.TorusGeometry(2.05, 0.1, 18, 220);
+        const ringGeo1 = new T.TorusGeometry(2.45, 0.16, 24, 300);
+        const ringGeo2 = new T.TorusGeometry(2.05, 0.12, 20, 260);
         const ring1 = new T.Mesh(ringGeo1, ropeMat);
         const ring2 = new T.Mesh(ringGeo2, ropeMat);
         scene.add(ring1); scene.add(ring2);
@@ -98,7 +102,7 @@ void main() {
     vec2 px = fragPx();
     vec3 col = vec3(0.016, 0.014, 0.02);
     float r = length(px - uC);
-    col += vec3(0.035, 0.012, 0.025) * exp(-r * r / 180000.0);
+    col += vec3(0.022, 0.008, 0.016) * exp(-r * r / 160000.0);
     gl_FragColor = vec4(col, 1.0);
 }`, { uC: { value: new T.Vector2() } });
 
