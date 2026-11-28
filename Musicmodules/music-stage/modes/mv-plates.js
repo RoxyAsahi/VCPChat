@@ -567,7 +567,7 @@ void main() {
                 const b = lb.clear();
                 const poster = f.entry.variant === 1;
                 // 底层巨字：这句的重词，出血到画外，透明度很低，慢慢漂
-                if (line && words.length) ghostWord(a, line, f, W, H);
+                if (line && words.length && !grey) ghostWord(a, line, f, W, H);
                 // 左对齐那版：右边飞起来的 Nova（插画在才画）
                 if (poster && ctx.art?.flyFull?.ready) {
                     const fly = figure(ctx, eng, 'flyFull', 'full', FULL).art;
@@ -581,7 +581,19 @@ void main() {
                     const key = keyWord(line);
                     const upper = isLatin(line.fullText);
                     // 现在这个词：大
-                    if (curW) {
+                    if (grey) {
+                        // 灰底版（原版 BO / VOYAGE）：整句拆两排撑满画面，唱到的字实心白，没唱到的只剩一圈细描边
+                        const rows = splitRows(a, line, 200, 'display', upper);
+                        const rs = [rows[0], rows[1]].filter(r => r.length);
+                        const size = rowsFit(a, rs, W * 0.84, H * 0.23, 'display', upper);
+                        const gapK = upper ? 1.12 : 1.08;
+                        const y0 = H * 0.44 - (rs.length - 1) * size * gapK * 0.5 + size * 0.36;
+                        rs.forEach((r, i) => typeWords(a, r, t, W / 2, y0 + i * size * gapK, { size, align: 'center', fill: rgba('bone', 1), outline: 'rgba(235,232,240,0.28)', upper }));
+                        // 一颗粉色小光点在左上慢慢游
+                        const px = W * (0.28 + 0.04 * Math.sin(t * 0.4)), py = H * (0.2 + 0.03 * Math.cos(t * 0.5));
+                        const g = b.createRadialGradient(px, py, 0, px, py, 18); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, rgba('pink', 0.9)); g.addColorStop(1, rgba('pink', 0));
+                        b.fillStyle = g; b.beginPath(); b.arc(px, py, 18, 0, Math.PI * 2); b.fill();
+                    } else if (curW) {
                         const text = display(curW.core, upper);
                         const isKey = words.indexOf(curW) === key || words.length === 1;
                         const big = fit(a, text, 'display', 900, W * (poster ? 0.5 : 0.84), isKey ? 330 : 270, 60);
