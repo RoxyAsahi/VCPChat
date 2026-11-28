@@ -279,4 +279,80 @@ void main() {
         };
     });
 
+    /* ───────────── 片尾卡 endcard（暗网格底 + 大半身发光 + 右边 Bon voyage / 曲名 / 小字框；由 finale 后半段调用） ───────────── */
+
+    P.register('endcard', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+uniform float uT;
+void main() {
+    vec2 px = fragPx();
+    vec3 col = vec3(0.0055, 0.0055, 0.0075);
+    vec2 g = abs(mod(px, 44.0) - 22.0);
+    col += vec3(0.55, 0.6, 0.7) * 0.007 * step(21.0, max(g.x, g.y));
+    gl_FragColor = vec4(col, 1.0);
+}`, { uT: { value: 0 } });
+        const sparkle = (a, x, y, r, colour) => {
+            a.save(); a.fillStyle = colour; a.beginPath();
+            a.moveTo(x, y - r); a.quadraticCurveTo(x, y, x + r * 0.32, y); a.quadraticCurveTo(x, y, x, y + r);
+            a.quadraticCurveTo(x, y, x - r * 0.32, y); a.quadraticCurveTo(x, y, x, y - r); a.fill(); a.restore();
+        };
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                bg.set({ uT: t }).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                const kIn = prog(lt, 0, 1.4, ease.outCubic);
+                // 四角细括号
+                a.strokeStyle = rgba('bone', 0.35); a.lineWidth = 1.2;
+                [[0.02, 0.06, 1, 1], [0.98, 0.06, -1, 1], [0.02, 0.96, 1, -1], [0.98, 0.96, -1, -1]].forEach(([u, v, sx, sy]) => {
+                    const x = W * u, y = H * v; a.beginPath(); a.moveTo(x, y + sy * 12); a.lineTo(x, y); a.lineTo(x + sx * 12, y); a.stroke();
+                });
+                // 半身：白粉外发光，从下面浮上来
+                const fig = P.util.figure(ctx, eng, ctx.art?.bustSide?.ready ? 'bustSide' : 'bustFront', 'bust', P.util.BUST);
+                const art = fig.art;
+                let headX = W * 0.25, headY = H * 0.2;
+                if (art) {
+                    const h = H * (0.74 + 0.03 * prog(lt, 0, 14, ease.inOutSine)), w = Math.min(W * 0.42, h * art.w / art.h);
+                    const x = W * 0.25 - w / 2, y = H * 0.97 - h + (1 - kIn) * 24;
+                    P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.95, tint: '#ffe0ee', alpha: kIn });
+                    headX = x + w * 0.66; headY = y + H * 0.01;
+                }
+                // 头顶一颗四角星 + 右上一朵慢慢转的雪花
+                const tw = 0.75 + 0.25 * Math.sin(t * 2.2);
+                sparkle(b, headX, headY - H * 0.035, H * 0.03 * tw, rgba('pink', 0.9 * kIn));
+                const fx = W * 0.47, fy = H * 0.16, fr = H * 0.022;
+                b.save(); b.translate(fx, fy); b.rotate(t * 0.3); b.strokeStyle = rgba('bone', 0.8 * kIn); b.lineWidth = 1.2;
+                for (let i = 0; i < 6; i += 1) { b.rotate(Math.PI / 3); b.beginPath(); b.moveTo(0, 0); b.lineTo(0, fr); b.moveTo(0, fr * 0.55); b.lineTo(fr * 0.25, fr * 0.75); b.moveTo(0, fr * 0.55); b.lineTo(-fr * 0.25, fr * 0.75); b.stroke(); }
+                b.restore();
+                // 右边字块
+                const k2 = prog(lt, 1.2, 2.6, ease.outCubic);
+                const tx = W * 0.56, ty = H * 0.47;
+                a.save(); a.globalAlpha = k2;
+                hud.label(a, '◆ 03  NOVA  ·  FINAL CONTACT', W * 0.445, H * 0.52, { size: 8, colour: rgba('cyan', 0.75) });
+                a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('gold', 1);
+                a.fillText('Bon voyage.', tx, ty);
+                const title = String(f.track.title || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+                const upper = isLatin(title);
+                a.font = font('sans', 26, 600); a.fillStyle = rgba('bone', 0.95);
+                if (!upper && 'letterSpacing' in a) a.letterSpacing = '6px';
+                a.fillText(fitStr(a, display(title, false), W * 0.32), tx, ty + 34);
+                if ('letterSpacing' in a) a.letterSpacing = '0px';
+                hud.rule(a, tx, ty + 50, tx + W * 0.3 * k2, rgba('bone', 0.22));
+                const meta1 = [f.track.artist, f.track.album].filter(Boolean).join('  ·  ').toUpperCase().slice(0, 52) || 'VCP MUSIC VIDEO';
+                hud.label(a, meta1, tx, ty + 68, { size: 9, colour: rgba('bone', 0.4) });
+                hud.label(a, `RUNTIME ${hud.timecode(f.duration)}  ·  LINES ${f.lines?.length ?? '--'}  ·  VCP-MV`, tx, ty + 82, { size: 9, colour: rgba('bone', 0.4) });
+                a.strokeStyle = rgba('bone', 0.4); a.lineWidth = 1; a.strokeRect(tx, ty + 98, W * 0.1, 16);
+                hud.label(a, '▸  UNTIL THE SNOW RETURNS', tx + 6, ty + 109.5, { size: 8, colour: rgba('bone', 0.7) });
+                a.restore();
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.6 });
+                const toEnd = f.duration - t;
+                return { bloom: 0.5, halation: 0.08, vignette: 0.5, grain: 0.3, threshold: 0.9, fade: Math.max(1 - kIn, f.entry.kind === 'outro' ? 1 - clamp(toEnd / 3) : 0) };
+            }
+        };
+    });
+
 })(window);

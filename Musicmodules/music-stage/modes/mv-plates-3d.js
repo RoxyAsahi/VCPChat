@@ -499,9 +499,16 @@ void main() {
     gl_FragColor = vec4(col, 1.0);
 }`, { uT: { value: 0 }, uTop: { value: new T.Vector3() }, uBottom: { value: new T.Vector3() }, uWarm: { value: new T.Vector3() }, uLight: { value: new T.Vector2() }, uSnow: { value: 1 } });
 
+        let card = null;
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
+                // 够长的纯片尾：后半段换成暗底片尾卡（前一镜先淡到黑）
+                const dur = f.entry.end - f.entry.start, sw = dur * 0.45;
+                if (!f.line && dur >= 14 && P.get('endcard')) {
+                    if (lt >= sw) { card = card || P.get('endcard')(ctx); return card.render({ ...f, lt: lt - sw }, out); }
+                }
+                const dark = !f.line && dur >= 14 ? clamp((lt - (sw - 0.8)) / 0.8) : 0;
                 sky.set({ uT: t, uTop: linear('#0c0a1c'), uBottom: linear('#2a1626'), uWarm: linear('#ff9a4a').map(v => v * 0.6), uLight: [f.line ? W * 0.5 : W * 0.62, H * 0.85], uSnow: 1 }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
@@ -586,7 +593,7 @@ void main() {
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 2.0 });
                 const toEnd = f.duration - t;
-                return { bloom: 0.55, halation: 0.12, vignette: 0.65, grain: 0.4, fade: f.entry.kind === 'outro' ? 1 - clamp(toEnd / 3) : 0 };
+                return { bloom: 0.55, halation: 0.12, vignette: 0.65, grain: 0.4, fade: Math.max(dark, f.entry.kind === 'outro' ? 1 - clamp(toEnd / 3) : 0) };
             }
         };
     });
