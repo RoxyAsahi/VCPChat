@@ -177,9 +177,17 @@ void main() {
         drawCel(a, b, art, x, y, w, h, { glow, tint, alpha });
         a.save(); a.globalAlpha = alpha; a.drawImage(dark.canvas, x, y, w, h); a.restore();
         drawCel(a, null, art, x, y, w, h, { glow: 0, alpha: fill * alpha });
-        b.save(); b.globalAlpha = alpha; b.shadowColor = stops[stops.length - 1][1]; b.shadowBlur = 14;
-        b.drawImage(lines.tinted, x, y, w, h); b.restore();
-        b.save(); b.globalAlpha = alpha; b.drawImage(lines.tinted, x, y, w, h); b.restore();
+        // 发光只算一次：描线连同外发光预先烤进一张带边距的图，每帧只贴图（不用每帧 shadowBlur）
+        if (!lines.glow) {
+            const src = lines.tinted, pad = Math.round(src.height * 0.03);
+            const c = document.createElement('canvas'); c.width = src.width + pad * 2; c.height = src.height + pad * 2;
+            const g = c.getContext('2d');
+            g.shadowColor = stops[stops.length - 1][1]; g.shadowBlur = pad * 0.6;
+            g.drawImage(src, pad, pad); g.shadowColor = 'transparent'; g.drawImage(src, pad, pad);
+            lines.glow = { canvas: c, pad };
+        }
+        const k = w / lines.tinted.width, gp = lines.glow.pad * k;
+        b.save(); b.globalAlpha = alpha; b.drawImage(lines.glow.canvas, x - gp, y - gp, w + gp * 2, h + gp * 2); b.restore();
         return true;
     };
 
