@@ -378,12 +378,8 @@ void main() {
                     const k = P.util.lineIn(f, line);
                     const upper = isLatin(line.fullText);
                     const words = wordsOf(line);
-                    let key = keyWord(line);
-                    if (key < 0) key = 0;
-                    // 中文句子：巨字只放最后几个字
-                    if (!upper) key = Math.max(key, words.length - 4);
-                    const pre = words.slice(0, key).map(w => w.text).join('').trim();
-                    const big = words.slice(key);
+                    void words;
+                    const { pre, big } = labelAndWord(line);
                     const x = W * 0.035;
                     a.save();
                     a.globalAlpha = k;
@@ -391,7 +387,7 @@ void main() {
                     a.fillStyle = rgba('cyan', 0.9);
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 4, H * 0.38);
                     const bigText = big.map(w => display(w.text, upper)).join('');
-                    const size = fit(a, bigText, 'display', 900, W * 0.62, H * 0.3, 40);
+                    const size = fit(a, bigText, 'display', 900, W * 0.5, H * 0.3, 40);
                     P.util.typeWords(a, big, t, x, H * 0.38 + size * 0.95, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.4), upper });
                     a.restore();
                 }
@@ -406,12 +402,17 @@ void main() {
     /* ───────────── 湖面 lake（平涂全身站在夜湖上，倒影、涟漪、两侧枝丫剪影、身后空心大字） ───────────── */
 
     // 左上「小字一行 + 巨字」：关键词之前的词做小字，关键词起做巨字（中文取最后几个字）
-    const labelAndWord = (line) => {
+    const labelAndWord = (line, { wide = false } = {}) => {
         const upper = isLatin(line.fullText);
         const words = wordsOf(line);
         let key = keyWord(line);
         if (key < 0) key = 0;
         if (!upper) key = Math.max(key, words.length - 4);
+        if (upper && !wide) {
+            // 英文：整句做小标签，只把重词（太短就带上下一个词）放大，像原版 MAY YOUR PATH BE / CLEAR
+            const n = (words[key]?.core || words[key]?.text || '').length < 4 && words[key + 1] ? 2 : 1;
+            return { upper, pre: words.map(w => w.text).join('').trim(), big: words.slice(key, key + n) };
+        }
         return { upper, pre: words.slice(0, key).map(w => w.text).join('').trim(), big: words.slice(key) };
     };
 
@@ -807,7 +808,7 @@ void main() {
                 if (line) {
                     const k = P.util.lineIn(f, line);
                     const upper = isLatin(line.fullText);
-                    const { pre, big } = labelAndWord(line);
+                    const { pre, big } = labelAndWord(line, { wide: true });
                     a.save(); a.globalAlpha = k;
                     a.font = font('mono', 12, 700); a.fillStyle = 'rgba(38,35,44,0.7)'; a.textAlign = 'center';
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), W / 2, H * 0.34);
