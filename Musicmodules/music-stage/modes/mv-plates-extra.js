@@ -584,4 +584,91 @@ void main() {
         };
     });
 
+    /* ───────────── 雪落鼻尖 snowtouch（侧脸仰头，一片雪花停在鼻尖；左上两行小字，关键词粉色） ───────────── */
+
+    P.register('snowtouch', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+uniform float uT;
+float flake(vec2 px, float size, float speed, float seed) {
+    vec2 q = px / size;
+    q.y -= uT * speed;
+    q.x += sin(q.y * 0.6 + seed) * 0.3;
+    vec2 cell = floor(q);
+    vec2 f = fract(q) - 0.5;
+    float h = hash12(cell + seed);
+    vec2 o = vec2(hash12(cell + seed + 3.1), hash12(cell + seed + 9.7)) - 0.5;
+    return step(0.8, h) * smoothstep(0.06, 0.0, length(f - o * 0.6));
+}
+void main() {
+    vec2 px = fragPx();
+    vec3 col = mix(vec3(0.012, 0.012, 0.03), vec3(0.003, 0.003, 0.01), vUv.y);
+    float s = flake(px, 120.0, 0.25, 1.0) * 0.4 + flake(px, 70.0, 0.4, 5.0) * 0.6;
+    col += vec3(0.85, 0.9, 1.0) * s * 0.5;
+    gl_FragColor = vec4(col, 1.0);
+}`, { uT: { value: 0 } });
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                bg.set({ uT: t }).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                const has = ctx.art?.touchSnow?.ready;
+                const fig = has ? P.util.figure(ctx, eng, 'touchSnow', 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST);
+                const art = fig.art;
+                if (art) {
+                    const push = prog(lt, 0, Math.max(4, f.entry.end - f.entry.start), ease.inOutSine);
+                    const h = H * (1.02 + 0.05 * push), w = h * art.w / art.h;
+                    const x = W * 0.97 - w + (1 - prog(lt, 0, 1, ease.outCubic)) * 40, y = H - h + H * 0.03;
+                    P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.55, tint: '#bfe8ff', alpha: prog(lt, 0, 0.8) });
+                    if (has) {
+                        // 鼻尖那片雪：一点青白闪光（插画里雪花大约在 0.79, 0.43）
+                        const box = fig.rec.box || [0, 0, 1, 1];
+                        const u = (0.79 - box[0]) / (box[2] - box[0]), v = (0.43 - box[1]) / (box[3] - box[1]);
+                        const sx = x + w * u, sy = y + h * v;
+                        const tw = 0.6 + 0.4 * Math.sin(t * 3.1) + f.audio.impact * 0.6;
+                        const g = b.createRadialGradient(sx, sy, 0, sx, sy, 40 * tw);
+                        g.addColorStop(0, rgba('bone', 0.9)); g.addColorStop(0.25, rgba('cyan', 0.45)); g.addColorStop(1, rgba('cyan', 0));
+                        b.fillStyle = g; b.beginPath(); b.arc(sx, sy, 40 * tw, 0, Math.PI * 2); b.fill();
+                    }
+                }
+                // 远处几颗粉色星
+                const R = P.util.rng(f.entry.index * 3 + 11);
+                for (let i = 0; i < 7; i += 1) {
+                    const sx = W * R() * 0.55, sy = H * (0.1 + R() * 0.8), r = 1.2 + R() * 2;
+                    b.fillStyle = rgba(i % 3 ? 'bone' : 'pink', 0.5 + 0.5 * Math.sin(t * (1 + R()) + i));
+                    b.beginPath(); b.arc(sx, sy, r, 0, Math.PI * 2); b.fill();
+                }
+                const line = f.line;
+                if (line) {
+                    const k = P.util.lineIn(f, line);
+                    const upper = isLatin(line.fullText);
+                    const words = wordsOf(line);
+                    const key = keyWord(line);
+                    a.save(); a.globalAlpha = k;
+                    const size = Math.round(H * 0.034);
+                    const rows = P.util.splitRows(a, line, size, 'sans', upper);
+                    rows.forEach((r, i) => {
+                        r.forEach((w) => { w.__key = words.indexOf(w) === key; });
+                        let px = W * 0.07;
+                        r.forEach((w) => {
+                            a.font = font('sans', size, 700);
+                            const s = display(w.text, false);
+                            const on = P.util.sung(w, t);
+                            a.fillStyle = rgba(w.__key ? 'pink' : 'bone', 0.25 + 0.75 * on);
+                            a.fillText(s, px, H * 0.25 + i * size * 1.5);
+                            px += a.measureText(s).width;
+                        });
+                    });
+                    a.restore();
+                }
+                P.util.plateFrame(a, f, W, H, { tag: 'FIRST SNOW  //  NOSE CONTACT', accent: 'pink' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.3 });
+                return { bloom: 0.5, halation: 0.03, vignette: 0.6, threshold: 1.0 };
+            }
+        };
+    });
+
 })(window);
