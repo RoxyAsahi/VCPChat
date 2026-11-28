@@ -290,8 +290,9 @@ void main() {
                 const line = fig.rec && neon(eng, fig.rec, fig.key, fig.opts, [[0, '#7ef0ff'], [1, '#41e2ff']]);
                 const art = fig.art;
                 const dur = Math.max(4, f.entry.end - f.entry.start);
-                const draw = prog(lt, 0.4, Math.min(3.4, dur * 0.45), ease.inOutCubic);
-                const fill = prog(lt, Math.min(3.0, dur * 0.4), Math.min(4.6, dur * 0.6), ease.inOutSine);
+                // 跟原版一样慢：先只有流星，再一笔笔描出线稿，最后才上色（前奏短就按比例压缩）
+                const draw = prog(lt, Math.min(1.6, dur * 0.12), dur * 0.6, ease.inOutCubic);
+                const fill = prog(lt, dur * 0.62, dur * 0.8, ease.inOutSine);
                 const h = H * 0.86, w = art ? h * art.w / art.h : h * 0.6;
                 const x = W * 0.06, y = H * 0.1;
                 // 一颗流星划进来
