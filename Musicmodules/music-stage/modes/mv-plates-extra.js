@@ -798,10 +798,10 @@ void main() {
     vec3 col = vec3(0.86, 0.83, 0.77) * (0.95 + 0.06 * fib);
     float r = length(px - c);
     float rings = abs(mod(r, 110.0) - 55.0);
-    col -= vec3(0.05, 0.05, 0.04) * pxLine(55.0 - rings, 1.0);
+    col -= vec3(0.085, 0.085, 0.07) * pxLine(55.0 - rings, 1.0);
     float ang = atan(px.y - c.y, px.x - c.x);
     float spokes = abs(mod(ang * 12.0 / 3.14159, 1.0) - 0.5) * r * 0.26;
-    col -= vec3(0.04, 0.04, 0.03) * pxLine(spokes, 1.0) * step(80.0, r);
+    col -= vec3(0.06, 0.06, 0.05) * pxLine(spokes, 1.0) * step(80.0, r);
     vec2 d = vUv - 0.5;
     col *= 1.0 - dot(d, d) * 0.3;
     gl_FragColor = vec4(col, 1.0);
@@ -814,15 +814,17 @@ void main() {
                 const a = la.clear();
                 const INK = '#26232c';
                 // 顶部黑条表头
-                a.fillStyle = 'rgba(30,28,36,0.92)'; a.fillRect(W * 0.035, H * 0.08, W * 0.93, 22);
+                a.fillStyle = 'rgba(30,28,36,0.92)'; a.fillRect(W * 0.165, H * 0.08, W * 0.8, 22);
                 a.font = font('mono', 10, 700); a.fillStyle = '#efe8da';
-                a.fillText(`CELESTIAL ATLAS  //  PLATE ${String(f.entry.index + 1).padStart(3, '0')}  //  NOVA (PINK) & VOYAGER (CYAN) CONVERGENCE`, W * 0.045, H * 0.08 + 15);
+                a.fillText(`CELESTIAL ATLAS  //  PLATE ${String(f.entry.index + 1).padStart(3, '0')}  //  NOVA (PINK) & VOYAGER (CYAN) CONVERGENCE`, W * 0.175, H * 0.08 + 15);
                 a.textAlign = 'right'; a.fillText('EPOCH: SNOWFALL REUNION  ·  SCALE 1 : 10^9', W * 0.955, H * 0.08 + 15); a.textAlign = 'left';
                 const line = f.line;
                 if (line) {
                     const k = P.util.lineIn(f, line);
                     const upper = isLatin(line.fullText);
-                    const { pre, big } = labelAndWord(line, { wide: true });
+                    // 中文整句都做大字（两排），英文前半句做小标签、后半句大字
+                    const lw = labelAndWord(line, { wide: true });
+                    const pre = upper ? lw.pre : '', big = upper ? lw.big : wordsOf(line);
                     a.save(); a.globalAlpha = k;
                     a.font = font('mono', 12, 700); a.fillStyle = 'rgba(38,35,44,0.7)'; a.textAlign = 'center';
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), W / 2, H * 0.34);
