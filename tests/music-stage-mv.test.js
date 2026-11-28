@@ -31,6 +31,14 @@ const song = () => {
     return out;
 };
 
+test('an LRC break is still an interlude when each line ends where the next one starts', () => {
+    const D = loadDirector();
+    const lines = song();
+    lines.forEach((l, i) => { if (lines[i + 1]) l.endTime = lines[i + 1].startTime; });
+    const e = D.build(lines, 215, '测试曲目').entries;
+    assert.ok(e.some(x => x.kind === 'interlude'), 'the 20 s break gets its own shot');
+});
+
 test('the director covers the whole song with touching shots and finds the choruses', () => {
     const D = loadDirector();
     const lines = song();

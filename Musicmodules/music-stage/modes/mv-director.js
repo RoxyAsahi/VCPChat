@@ -161,7 +161,8 @@
             const lastLine = lines[s.lines[s.lines.length - 1]];
             let sEnd = nextSec ? lines[nextSec.lines[0]].startTime - LEAD : Math.min(duration, lastLine.endTime + 1.2);
             // 间奏：段落后空很久，插一个间奏镜头
-            const tail = Math.min(lastLine.endTime + 1.0, sEnd);
+            // LRC 里一句的结束时间常常就是下一句的开始：唱一句最多按 8 秒算，免得把整段间奏算进最后一句
+            const tail = Math.min(Math.min(lastLine.endTime, lastLine.startTime + 8) + 1.0, sEnd);
             const interlude = nextSec && sEnd - tail > GAP_INTERLUDE;
             if (interlude) sEnd = tail;
             // 一个镜头 2 句（句子短就 3 句、长就 1 句），不超过 MAX_SHOT 秒
