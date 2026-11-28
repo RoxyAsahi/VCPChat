@@ -836,4 +836,124 @@ void main() {
         };
     });
 
+
+    /* ───────────── 星光公路 starroad（暗云海上两排巨字：白一排、粉一排，青色射线从下方炸开） ───────────── */
+
+    P.register('starroad', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+uniform float uT; uniform vec2 uFlare; uniform float uFlareK;
+void main() {
+    vec2 px = fragPx();
+    vec2 res = uRes / uScale;
+    vec2 uv = px / res;
+    vec3 col = vec3(0.006, 0.006, 0.01);
+    // 星
+    vec2 sc = floor(px / 3.0);
+    float st = step(0.9988, hash12(sc));
+    col += vec3(0.7, 0.8, 1.0) * st * (0.25 + 0.75 * hash12(sc + 3.0)) * (1.0 - uv.y * 0.6);
+    // 暗云海：下半屏透视 fbm，只有云顶被远处的光擦亮一点
+    float hz = 0.42;
+    if (uv.y > hz) {
+        float dz = (uv.y - hz);
+        vec2 w = vec2((uv.x - 0.5) / (dz + 0.04), 1.0 / (dz + 0.04)) * 0.9;
+        w.y += uT * 0.25;
+        float n = fbm(w * 0.6 + vec2(0.0, uT * 0.05));
+        float n2 = fbm(w * 1.7 + 4.0);
+        float c = smoothstep(0.35, 0.8, n * 0.75 + n2 * 0.35);
+        float rim = smoothstep(0.55, 0.62, n) * (1.0 - smoothstep(0.62, 0.78, n));
+        float fade = smoothstep(hz, hz + 0.12, uv.y);
+        vec3 cloud = vec3(0.03, 0.028, 0.036) * c + vec3(0.06, 0.05, 0.07) * rim;
+        cloud += vec3(0.08, 0.05, 0.08) * rim * exp(-length(uv - uFlare) * 3.0) * uFlareK;
+        col = mix(col, cloud, fade * 0.95);
+    }
+    // 远处的大光点（星）
+    float d = length((uv - uFlare) * vec2(res.x / res.y, 1.0));
+    col += vec3(1.0, 0.82, 0.92) * (0.012 / (d * d + 0.0004)) * 0.02 * uFlareK;
+    col += vec3(0.9, 0.5, 0.75) * exp(-d * 9.0) * 0.18 * uFlareK;
+    // 四角星芒
+    vec2 q = (uv - uFlare) * vec2(res.x / res.y, 1.0);
+    col += vec3(1.0, 0.85, 0.95) * (exp(-abs(q.y) * 500.0) * exp(-abs(q.x) * 7.0) + exp(-abs(q.x) * 500.0) * exp(-abs(q.y) * 9.0)) * 0.5 * uFlareK;
+    gl_FragColor = vec4(col, 1.0);
+}`, { uT: { value: 0 }, uFlare: { value: new eng.T.Vector2(0.62, 0.3) }, uFlareK: { value: 1 } });
+        const R = P.util.rng(77);
+        const RAYS = Array.from({ length: 22 }, () => ({ a: -Math.PI * (0.02 + R() * 0.96), len: 0.25 + R() * 0.6, w: 0.6 + R() * 1.4, d: R() * 0.3 }));
+        const SHARDS = Array.from({ length: 10 }, () => ({ a: -Math.PI * R(), r: 0.2 + R() * 0.5, s: 4 + R() * 8, rot: R() * 6 }));
+        const DOTS = Array.from({ length: 3 }, () => ({ x: 0.55 + R() * 0.4, y: 0.12 + R() * 0.3, r: 3 + R() * 4 }));
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const v = f.entry.variant;
+                const impact = f.audio.impact;
+                // 光点从右上慢慢移到中间；变体 1 停在左边
+                const fx = v === 1 ? 0.3 + lt * 0.006 : 0.66 - lt * 0.01;
+                bg.set({ uT: t, uFlare: new eng.T.Vector2(clamp(fx, 0.15, 0.85), 0.3 + Math.sin(t * 0.3) * 0.02), uFlareK: 0.8 + impact * 0.8 }).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                // 远处几颗青白小光球
+                DOTS.forEach((d) => {
+                    const g = b.createRadialGradient(d.x * W, d.y * H, 0, d.x * W, d.y * H, d.r * 4);
+                    g.addColorStop(0, 'rgba(230,245,255,0.95)'); g.addColorStop(0.25, 'rgba(126,200,255,0.5)'); g.addColorStop(1, 'rgba(126,200,255,0)');
+                    b.fillStyle = g; b.beginPath(); b.arc(d.x * W, d.y * H, d.r * 4, 0, Math.PI * 2); b.fill();
+                });
+                const line = f.line;
+                let burst = 0;
+                if (line) {
+                    const k = P.util.lineIn(f, line);
+                    const lw = labelAndWord(line);
+                    const upper = lw.upper;
+                    // 中文整句拆两排（白一排、粉一排）；英文前半句做小标签
+                    const big = upper ? lw.big : wordsOf(line);
+                    const pl = (f.lines || []).find(l => l.index === line.index - 1);
+                    const pre = upper ? lw.pre : (pl ? (pl.fullText || '') : '');
+                    // 第二排开唱的那一刻炸开射线
+                    a.font = font('display', 100, 900);
+                    const ws = big.map(w => a.measureText(display(w.text, upper)).width);
+                    const tot = ws.reduce((m, x) => m + x, 0);
+                    let acc = 0, cut = big.length;
+                    for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot * 0.45) { cut = i; break; } }
+                    const rows = [big.slice(0, cut), big.slice(cut)].filter(r => r.length);
+                    const size = P.util.rowsFit(a, rows, W * 0.6, H * 0.16, 'display', upper);
+                    const x0 = W * 0.06, y0 = H * 0.36;
+                    a.save(); a.globalAlpha = k;
+                    a.font = font('mono', 12, 700); a.fillStyle = rgba('bone', 0.85);
+                    if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x0, y0);
+                    rows.forEach((r, i) => {
+                        P.util.typeWords(a, r, t, x0, y0 + size * (1.05 + i * 1.0), { size, fill: i ? rgba('pink', 1) : rgba('bone', 1), outline: i ? 'rgba(126,200,255,0.55)' : 'rgba(126,200,255,0.4)', upper });
+                    });
+                    a.restore();
+                    const r2 = rows[rows.length - 1];
+                    if (r2 && r2[0]) burst = prog(t, r2[0].start - 0.05, r2[0].start + 0.5, ease.outCubic) * (1 - prog(t, r2[0].start + 1.2, r2[0].start + 3.5));
+                }
+                // 青色射线：从下方中间往上炸开，跟着第二排出来
+                if (burst > 0.01) {
+                    const cx = W * 0.5, cy = H * 0.86;
+                    b.lineCap = 'round';
+                    RAYS.forEach((r) => {
+                        const k = clamp((burst - r.d) / (1 - r.d));
+                        if (k <= 0) return;
+                        const L = r.len * H * (0.4 + 0.9 * k);
+                        const s0 = L * 0.15 * k;
+                        b.strokeStyle = `rgba(126,200,255,${0.75 * k})`; b.lineWidth = r.w;
+                        b.beginPath(); b.moveTo(cx + Math.cos(r.a) * s0, cy + Math.sin(r.a) * s0 * 0.6); b.lineTo(cx + Math.cos(r.a) * L * 1.8, cy + Math.sin(r.a) * L * 0.6); b.stroke();
+                    });
+                    SHARDS.forEach((s) => {
+                        const R2 = s.r * H * (0.3 + burst);
+                        const x = cx + Math.cos(s.a) * R2 * 1.8, y = cy + Math.sin(s.a) * R2 * 0.7;
+                        a.save(); a.translate(x, y); a.rotate(s.rot + t); a.globalAlpha = burst;
+                        a.fillStyle = 'rgba(126,200,255,0.8)'; a.beginPath(); a.moveTo(0, -s.s); a.lineTo(s.s * 0.7, s.s * 0.6); a.lineTo(-s.s * 0.7, s.s * 0.6); a.closePath(); a.fill();
+                        a.restore();
+                    });
+                }
+                hud.label(a, 'INTERSTELLAR ROUTE  //  STARLIGHT SIGNAL LOCKED', W * 0.035, H * 0.09, { size: 9, colour: rgba('pink', 0.7) });
+                hud.label(a, 'TARGET: LONELY ROADS  ·  CLOUD DECK 4.2 AU', W * 0.035, H * 0.09 + 14, { size: 9, colour: rgba('bone', 0.4) });
+                P.util.plateFrame(a, f, W, H, { tag: 'STARLIGHT // CLOUD DECK', accent: 'pink' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.5 });
+                return { bloom: 0.45, halation: 0.04, vignette: 0.6, threshold: 0.95, grain: 0.05, ca: 0.15 + impact * 0.4 };
+            }
+        };
+    });
+
 })(window);

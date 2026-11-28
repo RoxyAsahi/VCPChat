@@ -579,7 +579,7 @@ void main() {
         const T = eng.T;
         const scene = new T.Scene();
         const camera = new T.PerspectiveCamera(32, 16 / 9, 0.1, 100);
-        const R0 = 2.2, HW = 0.55, NU = 160, NV = 7;
+        const R0 = 2.2, HW = 0.36, NU = 200, NV = 9;
         const at = (u, v, o = new T.Vector3()) => o.set((R0 + v * Math.cos(u / 2)) * Math.cos(u), v * Math.sin(u / 2), (R0 + v * Math.cos(u / 2)) * Math.sin(u));
         const verts = [];
         const p0 = new T.Vector3(), p1 = new T.Vector3();
@@ -590,7 +590,7 @@ void main() {
                 verts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
             }
         }
-        for (let i = 0; i < NU; i += 2) {
+        for (let i = 0; i < NU; i += 3) {
             at(i / NU * Math.PI * 2, -HW, p0); at(i / NU * Math.PI * 2, HW, p1);
             verts.push(p0.x, p0.y, p0.z, p1.x, p1.y, p1.z);
         }
@@ -600,7 +600,7 @@ void main() {
             transparent: true, depthWrite: false, blending: T.AdditiveBlending,
             uniforms: { uCol: { value: new T.Vector3(...linear('#d8d4e0')) } },
             vertexShader: 'varying float vD; void main() { vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
-            fragmentShader: 'uniform vec3 uCol; varying float vD; void main() { gl_FragColor = vec4(uCol * (0.55 * exp(-(vD - 6.0) * 0.18)), 1.0); }'
+            fragmentShader: 'uniform vec3 uCol; varying float vD; void main() { gl_FragColor = vec4(uCol * (0.32 * exp(-(vD - 8.0) * 0.2)), 1.0); }'
         });
         const mesh = new T.LineSegments(geo, mat);
         scene.add(mesh);
@@ -615,9 +615,9 @@ void main() {
                 const v = f.entry.variant;
                 bg.set({}).render(out);
                 camera.aspect = W / H; camera.updateProjectionMatrix();
-                camera.position.set(0, 3.0, 8.8);
+                camera.position.set(0, 2.1, 9.6);
                 camera.lookAt(0, -0.2, 0);
-                mesh.rotation.set(0.15, t * 0.12 + v, -0.12);
+                mesh.rotation.set(0.12, t * 0.1 + v, -0.1); mesh.scale.set(1.3, 1, 1.0);
                 mesh.position.set(0, v === 2 ? 0.45 : (v === 1 ? -0.55 : -0.7), 0);
                 mesh.updateMatrixWorld();
                 eng.render3d(scene, camera, out);
@@ -699,9 +699,7 @@ void main() {
         const T = eng.T;
         const scene = new T.Scene();
         const camera = new T.PerspectiveCamera(35, 16 / 9, 0.1, 100);
-        const curve = new T.CatmullRomCurve3([
-            new T.Vector3(-6.5, -1.5, 0), new T.Vector3(-3, -1.0, 0.5), new T.Vector3(0, -0.5, 0), new T.Vector3(3, 0.05, -0.5), new T.Vector3(6.5, 0.8, 0)
-        ]);
+        const curve = new T.CatmullRomCurve3(Array.from({ length: 27 }, (_, i) => { const x = -6.5 + i * 0.5; return new T.Vector3(x, -0.5 + x * 0.2 + Math.sin(x * 1.7) * 0.16, Math.cos(x * 1.3) * 0.35); }));
         const geo = new T.TubeGeometry(curve, 400, 0.085, 12, false);
         const mat = new T.ShaderMaterial({ uniforms: { uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uT: { value: 0 }, uPulse: { value: 0 } }, vertexShader: ROPE_VS, fragmentShader: ROPE_FS.replace('vUv.x * 1100.0', 'vUv.x * 2400.0'), extensions: { derivatives: true } });
         const tube = new T.Mesh(geo, mat);
