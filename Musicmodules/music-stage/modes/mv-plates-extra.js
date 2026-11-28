@@ -472,11 +472,11 @@ void main() {
                 branches(a, -20, H * 0.05, 0.25, W * 0.12, 6, P.util.rng(77));
                 branches(a, W + 20, H * 0.02, Math.PI - 0.3, W * 0.11, 6, P.util.rng(91));
                 a.restore();
-                const cx = W * 0.5, fy = H * 0.84;
+                const cx = W * 0.5, fy = H * 0.74;
                 // 水面上的同心圆：几圈静的 + 每拍荡开一圈
                 for (let i = 1; i <= 6; i += 1) {
-                    const r = W * 0.05 * i * i * 0.55 + W * 0.03;
-                    b.strokeStyle = rgba('cyan', 0.16 - i * 0.018); b.lineWidth = 1;
+                    const r = W * (0.045 + 0.075 * (i - 1) + 0.012 * (i - 1) * (i - 1));
+                    b.strokeStyle = rgba('cyan', 0.5 - i * 0.06); b.lineWidth = 1.2;
                     b.beginPath(); b.ellipse(cx, fy, r, r * 0.16, 0, 0, Math.PI * 2); b.stroke();
                 }
                 const beat = Math.floor(t / 1.6);
@@ -492,7 +492,7 @@ void main() {
                 const fig = soar ? P.util.figure(ctx, eng, 'flyFull', 'full', P.util.FULL) : P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL);
                 const art = fig.art;
                 if (art) {
-                    const fh = H * (soar ? 0.56 : 0.46), fw = fh * art.w / art.h;
+                    const fh = H * (soar ? 0.5 : 0.38), fw = fh * art.w / art.h;
                     const lift = soar ? H * 0.06 + Math.sin(t * 0.9) * 8 + (1 - prog(lt, 0, 2.5, ease.outCubic)) * H * 0.1 : 0;
                     const fx = cx - fw / 2, top = fy - fh - lift;
                     if (soar) {
@@ -512,7 +512,10 @@ void main() {
                         a.restore();
                     }
                     a.restore();
-                    P.util.drawCel(a, b, art, fx, top, fw, fh, { glow: 0.6, tint: soar ? '#ff9cc8' : '#9fe8ff', alpha: prog(lt, 0, 0.8) });
+                    const fa = prog(lt, 0, 0.8);
+                    if (!P.util.neonFigure(a, b, eng, fig, fx, top, fw, fh, { alpha: fa, fill: 0.32, tint: soar ? '#ff9cc8' : '#9fe8ff' })) {
+                        P.util.drawCel(a, b, art, fx, top, fw, fh, { glow: 0.6, tint: soar ? '#ff9cc8' : '#9fe8ff', alpha: fa });
+                    }
                     if (soar) {
                         const ry = top + fh * 0.5, rr = fw * 0.95;
                         b.strokeStyle = rgba('cyan', 0.95); b.lineWidth = 2.5;

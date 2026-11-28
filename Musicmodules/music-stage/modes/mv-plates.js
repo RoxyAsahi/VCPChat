@@ -166,6 +166,23 @@ void main() {
         void b;
     };
 
+    // 霓虹线稿人：外发光 + 深色剪影 + 一层淡原色 + 白→粉发光描线（夜景里只剩轮廓发光）；图没好返回 false
+    const NEON_FIG_STOPS = [[0, '#ffffff'], [0.6, '#ffd6e8'], [1, '#ff5a9b']];
+    const neonFigure = (a, b, eng, fg, x, y, w, h, { alpha = 1, fill = 0.28, tint = '#ff6fae', stops = NEON_FIG_STOPS, glow = 0.55 } = {}) => {
+        const art = fg?.art;
+        if (!art || !fg.rec?.ready) return false;
+        const dark = solid(eng, fg.rec, fg.key, '#0c0a12', fg.opts);
+        const lines = neon(eng, fg.rec, `${fg.key}:${stops.map(s => s[1]).join('')}`, fg.opts, stops);
+        if (!dark || !lines) return false;
+        drawCel(a, b, art, x, y, w, h, { glow, tint, alpha });
+        a.save(); a.globalAlpha = alpha; a.drawImage(dark.canvas, x, y, w, h); a.restore();
+        drawCel(a, null, art, x, y, w, h, { glow: 0, alpha: fill * alpha });
+        b.save(); b.globalAlpha = alpha; b.shadowColor = rgba('pink', 0.9); b.shadowBlur = 14;
+        b.drawImage(lines.tinted, x, y, w, h); b.restore();
+        b.save(); b.globalAlpha = alpha; b.drawImage(lines.tinted, x, y, w, h); b.restore();
+        return true;
+    };
+
     // 一排字按唱的进度逐字从空心变实心（没唱到的只有描边）
     const typeWords = (a, words, t, x, y, { size, family = 'display', weight = 900, fill = rgba('bone', 1), outline = rgba('bone', 0.35), align = 'left', upper = true, pop = true } = {}) => {
         a.save();
@@ -850,6 +867,6 @@ void main() {
 
     global.MusicStageMvPlates = Object.freeze({
         register, registry, get: id => registry.get(id),
-        util: Object.freeze({ cel, figure, drawCel, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
+        util: Object.freeze({ cel, figure, drawCel, neonFigure, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
     });
 })(window);

@@ -764,16 +764,7 @@ void main() {
                     const h = H * 0.34, w = h * fig.w / fig.h;
                     const bob = Math.abs(Math.sin(t * 6)) * H * 0.012;
                     const x = pos.x - w * 0.55, y = pos.y - h * 0.97 - bob;
-                    const dark = P.util.solid(eng, fg.rec, fg.key, '#0c0a12', fg.opts);
-                    const lines = P.util.neon(eng, fg.rec, fg.key, fg.opts, [[0, '#ffffff'], [0.6, '#ffd6e8'], [1, '#ff5a9b']]);
-                    if (dark && lines) {
-                        P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.55, tint: '#ff6fae' });
-                        a.drawImage(dark.canvas, x, y, w, h);
-                        P.util.drawCel(a, null, fig, x, y, w, h, { glow: 0, alpha: 0.28 });
-                        b.save(); b.shadowColor = rgba('pink', 0.9); b.shadowBlur = 14;
-                        b.drawImage(lines.tinted, x, y, w, h); b.restore();
-                        b.drawImage(lines.tinted, x, y, w, h);
-                    } else {
+                    if (!P.util.neonFigure(a, b, eng, fg, x, y, w, h)) {
                         P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.7, tint: '#ff9cc8' });
                     }
                 }
