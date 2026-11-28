@@ -365,10 +365,28 @@ void main() {
                     const h = H * 0.94, w = art ? h * art.w / art.h : h * 0.6;
                     const x = W - w - W * 0.02 + (1 - enter) * 60 + Math.sin(t * 0.3) * 4, y = H * 0.08 + f.p * 10;
                     // 一道弧形流光掠过人物头顶
-                    const sk = prog(lt, 0.1, 1.4, ease.inOutSine);
-                    b.strokeStyle = rgba('cyan', 0.7 * (1 - Math.abs(sk - 0.5) * 1.6)); b.lineWidth = 2;
-                    b.beginPath(); b.moveTo(W * 0.42, H * 0.32); b.quadraticCurveTo(W * 0.62, H * 0.02, W * (0.6 + 0.35 * sk), H * 0.1); b.stroke();
-                    drawCel(a, b, art, x, y, w, h, { glow: 0.8 });
+                    // 淡淡一整条轨迹 + 一颗带尾巴的彗星沿着它反复掠过（原版那道青色流光）
+                    const qa = [W * 0.34, H * 0.44], qc = [W * 0.6, H * -0.04], qb = [W * 1.02, H * 0.16];
+                    const qp = (u) => [(1 - u) * (1 - u) * qa[0] + 2 * u * (1 - u) * qc[0] + u * u * qb[0], (1 - u) * (1 - u) * qa[1] + 2 * u * (1 - u) * qc[1] + u * u * qb[1]];
+                    b.strokeStyle = rgba('cyan', 0.16); b.lineWidth = 1.2;
+                    b.beginPath(); b.moveTo(...qa); b.quadraticCurveTo(...qc, ...qb); b.stroke();
+                    const hu = ((lt * 0.32) % 1.5);
+                    if (hu < 1.05) {
+                        b.lineCap = 'round';
+                        for (let i = 0; i < 36; i += 1) {
+                            const u0 = hu - i * 0.012, u1 = hu - (i + 1) * 0.012;
+                            if (u1 < 0 || u0 > 1) continue;
+                            const [x0, y0] = qp(u0), [x1, y1] = qp(u1);
+                            b.strokeStyle = rgba('cyan', 0.95 * (1 - i / 36)); b.lineWidth = 3 * (1 - i / 36) + 0.5;
+                            b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke();
+                        }
+                        if (hu <= 1) {
+                            const [hx, hy] = qp(hu);
+                            const g = b.createRadialGradient(hx, hy, 0, hx, hy, 14); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, rgba('pink', 0.9)); g.addColorStop(1, rgba('pink', 0));
+                            b.fillStyle = g; b.beginPath(); b.arc(hx, hy, 14, 0, Math.PI * 2); b.fill();
+                        }
+                    }
+                    drawCel(a, b, art, x, y, w, h, { glow: 0.55 });
                     if (line) {
                         const rows = splitRows(a, line, 120, 'display', upper);
                         const size = rowsFit(a, rows, W * 0.5, H * (upper ? 0.13 : 0.12), 'display', upper);
