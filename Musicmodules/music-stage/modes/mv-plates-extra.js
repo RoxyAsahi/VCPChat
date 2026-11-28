@@ -754,11 +754,14 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                 b.beginPath(); b.moveTo(sx - 16 * st, sy); b.lineTo(sx + 16 * st, sy); b.moveTo(sx, sy - 16 * st); b.lineTo(sx, sy + 16 * st); b.stroke();
                 const g2 = b.createRadialGradient(sx, sy, 0, sx, sy, 18); g2.addColorStop(0, rgba('bone', 1)); g2.addColorStop(1, rgba('pink', 0));
                 b.fillStyle = g2; b.beginPath(); b.arc(sx, sy, 18, 0, Math.PI * 2); b.fill();
-                // Nova 站在左下（平涂全身，带青色轮廓光）
-                const fig = P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL).art;
+                // Nova 站在左下：深色剪影 + 青色发光描线（原版城市镜那种夜里的轮廓人）
+                const sf = P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL);
+                const fig = sf.art;
                 if (fig) {
-                    const h = H * 0.5, w = h * fig.w / fig.h;
-                    P.util.drawCel(a, b, fig, W * 0.16, H - h * 0.92, w, h, { glow: 0.6, tint: '#7ef0ff', alpha: prog(lt, 0, 1) });
+                    const h = H * 0.5, w = h * fig.w / fig.h, x = W * 0.16, y = H - h * 0.92, al = prog(lt, 0, 1);
+                    if (!P.util.neonFigure(a, b, eng, sf, x, y, w, h, { alpha: al, fill: 0.3, tint: '#7ef0ff', stops: [[0, '#e8fdff'], [0.6, '#7ef0ff'], [1, '#41e2ff']] })) {
+                        P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.6, tint: '#7ef0ff', alpha: al });
+                    }
                 }
                 const line = f.line;
                 if (line) {

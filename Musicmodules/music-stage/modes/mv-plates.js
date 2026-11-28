@@ -177,7 +177,7 @@ void main() {
         drawCel(a, b, art, x, y, w, h, { glow, tint, alpha });
         a.save(); a.globalAlpha = alpha; a.drawImage(dark.canvas, x, y, w, h); a.restore();
         drawCel(a, null, art, x, y, w, h, { glow: 0, alpha: fill * alpha });
-        b.save(); b.globalAlpha = alpha; b.shadowColor = rgba('pink', 0.9); b.shadowBlur = 14;
+        b.save(); b.globalAlpha = alpha; b.shadowColor = stops[stops.length - 1][1]; b.shadowBlur = 14;
         b.drawImage(lines.tinted, x, y, w, h); b.restore();
         b.save(); b.globalAlpha = alpha; b.drawImage(lines.tinted, x, y, w, h); b.restore();
         return true;
