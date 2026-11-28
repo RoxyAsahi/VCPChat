@@ -1,5 +1,5 @@
 /*
- * 映画（mv）：代码逐帧渲染的歌词 MV。
+ * 映画（mv）、海报（poster）：代码逐帧渲染的歌词 MV，两种画风共用这一个管理器。
  *
  * 舞台自己当导演（mv-director.js）：读歌词把整首歌剪成一串镜头，每个镜头从分镜库
  * （mv-plates.js / mv-plates-3d.js）里挑一个画；画面只由歌曲时间决定（mv-engine.js）。
@@ -24,6 +24,12 @@
     const ART = Object.freeze({
         maid: '../assets/deskpet/nova/maid/portrait.png',
         chibi: '../assets/deskpet/nova/chibi/portrait.happy.png'
+    });
+
+    // 同一套核心的两个舞台：只差分镜库（mv-director.js 的 STYLES）
+    const SPECS = Object.freeze({
+        mv: Object.freeze({ id: 'mv', label: '映画', style: 'mv' }),
+        poster: Object.freeze({ id: 'poster', label: '海报', style: 'poster' })
     });
 
     // 专属分镜脚本登记处
@@ -85,10 +91,11 @@
         }
     };
 
-    const createManager = (container, services) => {
-        const mode = Utils.makeModeBase('mv', '映画', container, services);
+    const createManager = (container, services, spec = SPECS.mv) => {
+        const mode = Utils.makeModeBase(spec.id, spec.label, container, services);
         const canvas = document.createElement('canvas');
         canvas.className = 'mv-canvas';
+        mode.root.classList.add('mv-family');
         const notice = document.createElement('div');
         notice.className = 'mv-notice';
         notice.hidden = true;
@@ -99,7 +106,7 @@
         try { eng = T ? E.createEngine(canvas, T) : null; } catch (error) { console.error('[mv]', error); }
         if (!eng) {
             notice.hidden = false;
-            notice.textContent = '这台电脑的显卡不支持 WebGL2，映画画不出来，请换一个舞台';
+            notice.textContent = `这台电脑的显卡不支持 WebGL2，${spec.label}画不出来，请换一个舞台`;
         }
 
         const still = Utils.createStillGate();
@@ -129,7 +136,7 @@
         const stats = { draws: 0, plate: '', entries: 0, errors: 0 };
 
         const settings = () => {
-            const tuning = mode.config.modes?.mv || {};
+            const tuning = mode.config.modes?.[spec.id] || {};
             return {
                 showTranslation: tuning.showTranslation !== false,
                 nova: tuning.nova !== false,
@@ -168,7 +175,7 @@
             if (timeline && timelineKey === key && timelineLines === frame.lines) return timeline;
             timelineKey = key;
             timelineLines = frame.lines;
-            timeline = D.build(frame.lines, frame.duration || track.duration, track.title || track.path || '', Scripts.find(track));
+            timeline = D.build(frame.lines, frame.duration || track.duration, track.title || track.path || '', Scripts.find(track), spec.style);
             stats.entries = timeline.entries.length;
             return timeline;
         };
@@ -310,5 +317,7 @@
     };
 
     global.MusicStageMvScripts = Scripts;
-    global.MusicStageMvManager = Object.freeze({ create: createManager });
+    const family = spec => Object.freeze({ create: (container, services) => createManager(container, services, spec) });
+    global.MusicStageMvManager = family(SPECS.mv);
+    global.MusicStagePosterManager = family(SPECS.poster);
 })(window);

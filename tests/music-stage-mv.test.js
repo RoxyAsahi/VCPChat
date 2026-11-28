@@ -132,11 +132,33 @@ test('without WebGL the stage says so, and builds and tears down cleanly', () =>
         loadLyricFont: () => true
     };
     w.MusicStageRuntime = { createAudioOnset: () => ({ update: () => ({ impact: 0 }), reset() {} }), isReducedMotion: () => false, readableText: s => /\p{L}/u.test(s) };
-    for (const f of ['mv-engine.js', 'mv-director.js', 'mv-plates.js', 'mv-plates-3d.js', 'mv-plates-extra.js', 'mv-manager.js']) w.eval(read(f));
+    for (const f of ['mv-engine.js', 'mv-director.js', 'mv-plates.js', 'mv-plates-3d.js', 'mv-plates-extra.js', 'poster-plates.js', 'mv-manager.js']) w.eval(read(f));
     const container = w.document.getElementById('c');
     const mode = w.MusicStageMvManager.create(container, { config: {} });
     assert.equal(mode.root.querySelector('.mv-notice').hidden, false);
     mode.updateFrame({ playbackTime: 3, isPlaying: true, lines: [], duration: 100, track: {}, audio: {} });
     mode.destroy();
     assert.equal(container.children.length, 0);
+    // 海报舞台同一套核心
+    const poster = w.MusicStagePosterManager.create(container, { config: {} });
+    assert.equal(poster.id, 'poster');
+    assert.ok(poster.root.querySelector('.mv-notice').textContent.includes('海报'));
+    poster.destroy();
+    // 两个舞台的分镜都登记了
+    const ids = [...w.MusicStageMvPlates.registry.keys()];
+    for (const style of Object.values(w.MusicStageMvDirector.STYLES)) {
+        for (const id of w.MusicStageMvDirector.platesOf(style)) assert.ok(ids.includes(id), `plate ${id} registered`);
+    }
+});
+
+test('the poster stage cuts the same song with its own plates only', () => {
+    const D = loadDirector();
+    const e = D.build(song(), 215, 'x', null, 'poster').entries;
+    const own = D.platesOf(D.STYLES.poster);
+    assert.ok(e.every(x => own.includes(x.plate)), 'only poster plates');
+    assert.equal(e[0].plate, 'poster-title');
+    assert.equal(e[e.length - 1].plate, 'poster-finale');
+    const mv = D.build(song(), 215, 'x').entries;
+    assert.ok(mv.every(x => !x.plate.startsWith('poster')), 'mv keeps its own plates');
+    assert.ok(mv.some(x => x.plate === 'paper'), 'paper belongs to mv');
 });

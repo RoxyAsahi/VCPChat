@@ -1,9 +1,11 @@
-/* 映画（mv）：代码逐帧渲染的歌词 MV，整张画布由舞台自己画，没有 DOM 歌词。 */
-.music-stage-mode-mv {
+/* 映画（mv）、海报（poster）：代码逐帧渲染的歌词 MV，整张画布由舞台自己画，没有 DOM 歌词。 */
+.music-stage-mode-mv,
+.music-stage-mode-poster {
     isolation: isolate;
     background: #07080d;
 }
-.music-stage-mode-mv > .mv-canvas {
+.music-stage-mode-poster { background: #efe6d6; }
+.mv-family > .mv-canvas {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -12,7 +14,7 @@
     z-index: 0;
     pointer-events: none;
 }
-.music-stage-mode-mv > .mv-notice {
+.mv-family > .mv-notice {
     position: absolute;
     left: 50%;
     top: 50%;
@@ -21,4 +23,5 @@
     color: rgba(239, 232, 220, 0.8);
     font-size: 14px;
 }
-.music-stage-mode-mv.is-suspended > .mv-canvas { visibility: hidden; }
+.music-stage-mode-poster > .mv-notice { color: rgba(20, 18, 20, 0.8); }
+.mv-family.is-suspended > .mv-canvas { visibility: hidden; }

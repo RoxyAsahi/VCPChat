@@ -648,6 +648,7 @@ const supportedStageModes = new Set([
     'groupchat',
     'impression',
     'mv',
+    'poster',
     'starborn'
 ]);
 

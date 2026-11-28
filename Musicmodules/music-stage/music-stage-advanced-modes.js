@@ -17,7 +17,8 @@
         signal: global.MusicStageSignalManager,
         groupchat: global.MusicStageGroupchatManager,
         impression: global.MusicStageImpressionManager,
-        mv: global.MusicStageMvManager
+        mv: global.MusicStageMvManager,
+        poster: global.MusicStagePosterManager
     };
 
     // traits 是舞台宿主按模式切换的外观特性，宿主和开场只读这里，不再各写一份名单：
@@ -45,6 +46,15 @@
             controls: [
                 { key: 'nova', label: 'Nova 出镜', type: 'toggle' },
                 { key: 'bloom', label: '泛光', type: 'range', min: 0, max: 2, step: 0.05, unit: 'x' },
+                { key: 'grain', label: '胶片颗粒', type: 'range', min: 0, max: 2, step: 0.05, unit: 'x' },
+                { key: 'showTranslation', label: '翻译／罗马音', type: 'toggle' },
+                { key: 'audioReactivity', label: '音频响应', type: 'range', min: 0, max: 2, step: 0.05, unit: 'x' }
+            ]
+        },
+        {
+            id: 'poster', label: '海报', manager: managers.poster, traits: { opaque: true },
+            controls: [
+                { key: 'nova', label: 'Nova 出镜', type: 'toggle' },
                 { key: 'grain', label: '胶片颗粒', type: 'range', min: 0, max: 2, step: 0.05, unit: 'x' },
                 { key: 'showTranslation', label: '翻译／罗马音', type: 'toggle' },
                 { key: 'audioReactivity', label: '音频响应', type: 'range', min: 0, max: 2, step: 0.05, unit: 'x' }

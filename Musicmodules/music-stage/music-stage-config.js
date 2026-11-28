@@ -2,9 +2,9 @@
     'use strict';
 
     const STORAGE_KEY = 'musicStageConfig';
-    const VERSION = 15;
+    const VERSION = 16;
     // 后来加的模式：旧版本存下的启用列表里没有它们，读到旧版本时补上。
-    const ADDED_IN = Object.freeze({ kowloon: 5, inkdraft: 6, fogpane: 7, lumiere: 8, hanabi: 9, clockwork: 10, orbit: 11, signal: 12, groupchat: 13, impression: 14, mv: 15 });
+    const ADDED_IN = Object.freeze({ kowloon: 5, inkdraft: 6, fogpane: 7, lumiere: 8, hanabi: 9, clockwork: 10, orbit: 11, signal: 12, groupchat: 13, impression: 14, mv: 15, poster: 16 });
     const clamp = (value, min, max, fallback) => {
         const number = Number(value);
         if (!Number.isFinite(number)) return fallback;
@@ -33,7 +33,8 @@
         { id: 'signal', label: '信号', description: '一条∞形的信号环，脉冲沿环流动，频谱和电平跟着音乐跳，歌词在监视窗里' },
         { id: 'groupchat', label: '群唱', description: '歌词变成一个群聊：大家轮流发消息、一字一字打出来，副歌一起唱，间奏发语音' },
         { id: 'impression', label: '印象', description: '封面重画成一幅油画挂在墙上，每段换一个时辰的光，歌词像展签一样走' },
-        { id: 'mv', label: '映画', description: '代码逐帧渲染的歌词 MV：舞台自己分镜，Nova 霓虹线稿、逐词大字、纸张手写、3D 水晶、线框隧道轮番上场' }
+        { id: 'mv', label: '映画', description: '代码逐帧渲染的歌词 MV：舞台自己分镜，Nova 霓虹线稿、逐字大字、纸张手写、3D 水晶、线框隧道轮番上场' },
+        { id: 'poster', label: '海报', description: '红黑构成风的歌词 MV：米色纸底、出血巨字、红日和准星、3D 六边形球体，舞台自己分镜' }
     ]);
 
     const PIXI_DEFAULTS = Object.freeze({
@@ -48,7 +49,7 @@
         rgbShift: 0, grain: 0, contrast: 0, halftone: 0, vignette: 0.18
     });
     const DEFAULTS = Object.freeze({
-        enabledModes: ['tempera', 'sonnet', 'diorama', 'fume', 'luminous', 'partita', 'cadenza', 'starborn', 'tunnel', 'kowloon', 'inkdraft', 'fogpane', 'lumiere', 'hanabi', 'clockwork', 'orbit', 'signal', 'groupchat', 'impression', 'mv'],
+        enabledModes: ['tempera', 'sonnet', 'diorama', 'fume', 'luminous', 'partita', 'cadenza', 'starborn', 'tunnel', 'kowloon', 'inkdraft', 'fogpane', 'lumiere', 'hanabi', 'clockwork', 'orbit', 'signal', 'groupchat', 'impression', 'mv', 'poster'],
         quality: 'standard',
         animationIntensity: 1,
         edgeSpectrum: true,
@@ -257,6 +258,13 @@
                 showTranslation: true
             },
             mv: {
+                nova: true,
+                bloom: 1,
+                grain: 1,
+                audioReactivity: 1,
+                showTranslation: true
+            },
+            poster: {
                 nova: true,
                 bloom: 1,
                 grain: 1,

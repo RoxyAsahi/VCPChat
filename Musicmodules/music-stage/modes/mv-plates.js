@@ -1,5 +1,5 @@
 /*
- * 映画（mv）舞台的分镜库（一）：片头、霓虹线稿、逐词大字、纸张手写。
+ * 映画（mv）舞台的分镜库（一）：片头、霓虹线稿、逐字大字、纸张手写；以及海报舞台也用的小工具（util）。
  * 3D 的几个在 mv-plates-3d.js。
  *
  * 每个分镜是 factory(ctx) → { render(f, out) → 后期参数 }：
@@ -325,10 +325,10 @@ void main() {
     const F24 = 1 / 24;
     // 助词、语气词、假名：小一号，让实字更突出
     const PARTICLE = /^[的了吗呢啊吧着过地得之呀哦嘛啦哟\p{Script=Hiragana}ー、，。！？!?,.\s]$/u;
-    const glyphs = (a, glow, text, w, t, { x, y, big, align, colour }) => {
+    const glyphs = (a, glow, text, w, t, { x, y, big, align, colour, glowColour = 'pink', family = 'sans', weight = 900, outline = null }) => {
         const gs = E.graphemes(text);
         const sizes = gs.map(g => big * (PARTICLE.test(g) ? 0.72 : 1));
-        const widths = gs.map((g, i) => { a.font = font('sans', sizes[i], 900); return a.measureText(g).width; });
+        const widths = gs.map((g, i) => { a.font = font(family, sizes[i], weight); return a.measureText(g).width; });
         const total = widths.reduce((m, v) => m + v, 0);
         let px = align === 'center' ? x - total / 2 : x;
         // 每个字错开 2.5 帧，整词错开不超过词长的一半
@@ -342,7 +342,7 @@ void main() {
             if (pre <= 0) return;
             a.save();
             a.translate(cx, y);
-            a.font = font('sans', sizes[i], 900);
+            a.font = font(family, sizes[i], weight);
             a.textAlign = 'center';
             if (k <= 0) {
                 // 空心预告：先出描边
@@ -361,19 +361,20 @@ void main() {
             a.scale(sx, sy);
             a.fillStyle = rgba(colour, 1);
             a.fillText(g, 0, 0);
+            if (outline) { a.lineWidth = 2; a.strokeStyle = rgba(outline, 1); a.strokeText(g, 0, 0); }
             a.restore();
             if (glow) {
                 glow.save(); glow.translate(cx, y + drop); glow.scale(sx, sy);
-                glow.font = font('sans', sizes[i], 900); glow.textAlign = 'center';
+                glow.font = font(family, sizes[i], weight); glow.textAlign = 'center';
                 glow.globalAlpha = 0.35 + 0.4 * (1 - clamp(k * 2));
-                glow.fillStyle = rgba('pink', 1);
+                glow.fillStyle = rgba(glowColour, 1);
                 glow.fillText(g, 0, 0);
                 glow.restore();
             }
         });
     };
 
-    const ghostWord = (a, line, f, W, H) => {
+    const ghostWord = (a, line, f, W, H, colour = 'bone', alpha = 0.055) => {
         const words = wordsOf(line).filter(w => w.core);
         const ki = keyWord(line);
         const w = words[Math.max(0, Math.min(words.length - 1, ki))] || words[0];
@@ -382,8 +383,8 @@ void main() {
         a.save();
         a.font = font('sans', H * 0.78, 900);
         a.textAlign = 'left';
-        a.globalAlpha = 0.055 * lineIn(f, line);
-        a.fillStyle = rgba('bone', 1);
+        a.globalAlpha = alpha * lineIn(f, line);
+        a.fillStyle = rgba(colour, 1);
         a.fillText(text, -W * 0.06 - f.lt * 14, H * 0.86);
         a.restore();
     };
@@ -664,6 +665,18 @@ void main() {
         };
     });
 
+    // 按歌词挑 Nova 的表情
+    const EXPRESSIONS = ['happy', 'calm', 'thinking', 'shy', 'curious', 'excited', 'affectionate', 'surprised'];
+    const expressionOf = (line) => {
+        const s = String(line?.fullText || '');
+        if (/[?？]|为什么|怎么|是否|吗|why|how|what/i.test(s)) return 'curious';
+        if (/泪|哭|痛|伤|离开|再见|告别|孤单|寂寞|cry|tear|goodbye|alone|lonely/i.test(s)) return 'sad';
+        if (/爱|喜欢|想你|拥抱|love|heart|hold/i.test(s)) return 'affectionate';
+        if (/[!！]|飞|跑|冲|燃|fly|run|fire/i.test(s)) return 'excited';
+        if (/梦|星|夜|月|dream|star|night|moon/i.test(s)) return 'calm';
+        return EXPRESSIONS[(line?.index ?? 0) % 4];
+    };
+
     const roundRect = (c, x, y, w, h, r) => {
         c.beginPath();
         c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
@@ -672,6 +685,6 @@ void main() {
 
     global.MusicStageMvPlates = Object.freeze({
         register, registry, get: id => registry.get(id),
-        util: Object.freeze({ drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash })
+        util: Object.freeze({ drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
     });
 })(window);

@@ -24,16 +24,29 @@
         return h >>> 0;
     };
 
-    // 各段落能用的分镜（顺序就是轮换顺序）
-    const POOLS = Object.freeze({
-        intro: ['title'],
-        verse: ['portrait', 'paper', 'cards', 'tunnel'],
-        chorus: ['kinetic', 'poster', 'kinetic', 'crystal'],
-        bridge: ['cards', 'paper', 'poster'],
-        interlude: ['scope', 'tunnel'],
-        outro: ['finale']
+    // 每个舞台一套分镜库（顺序就是轮换顺序）：映画是霓虹夜色 MV 那一套，海报是红黑构成那一套。
+    // intro/outro 的第一个是片头、片尾分镜；最后一段副歌的最后一镜换成片尾。
+    const STYLES = Object.freeze({
+        mv: Object.freeze({
+            intro: ['title'],
+            verse: ['portrait', 'paper', 'cards', 'tunnel'],
+            chorus: ['kinetic', 'crystal', 'kinetic', 'crystal'],
+            bridge: ['cards', 'paper'],
+            interlude: ['scope', 'tunnel'],
+            outro: ['finale']
+        }),
+        poster: Object.freeze({
+            intro: ['poster-title'],
+            verse: ['poster', 'poster-grid', 'poster', 'poster-grid'],
+            chorus: ['poster-kinetic', 'poster-sphere', 'poster-kinetic', 'poster'],
+            bridge: ['poster-grid', 'poster'],
+            interlude: ['poster-gauge', 'poster-sphere'],
+            outro: ['poster-finale']
+        })
     });
-    const PLATES = Object.freeze(['title', 'portrait', 'kinetic', 'paper', 'crystal', 'tunnel', 'finale', 'cards', 'scope', 'poster']);
+    const POOLS = STYLES.mv;
+    const platesOf = style => [...new Set(Object.values(style).flat())];
+    const PLATES = Object.freeze(platesOf(POOLS));
 
     // 切镜的「材质」：段内切换按段落类型轮换，换段用遮幅/甩镜，副歌开头闪白，
     // 最后一段副歌开头是全片唯一的「收缩 → 爆亮」
@@ -96,7 +109,9 @@
         return { sections, idx, duration };
     };
 
-    const build = (lines, duration, seed = '', script = null) => {
+    const build = (lines, duration, seed = '', script = null, styleId = 'mv') => {
+        const POOLS = STYLES[styleId] || STYLES.mv;
+        const INTRO = POOLS.intro[0], OUTRO = POOLS.outro[0];
         lines = Array.isArray(lines) ? lines : [];
         duration = Math.max(1, Number(duration) || (lines.length ? lines[lines.length - 1].endTime + 8 : 240));
         const { sections } = sectionsOf(lines, duration);
@@ -129,7 +144,7 @@
         };
 
         const firstStart = sections.length ? lines[sections[0].lines[0]].startTime : duration;
-        push({ plate: 'title', start: 0, end: Math.max(0.5, firstStart - LEAD), kind: 'intro', section: -1, lines: [], variant: 0, flash: false });
+        push({ plate: INTRO, start: 0, end: Math.max(0.5, firstStart - LEAD), kind: 'intro', section: -1, lines: [], variant: 0, flash: false });
 
         sections.forEach((s, si) => {
             const isLast = si === sections.length - 1;
@@ -160,7 +175,7 @@
                 const start = gi === 0 ? sStart : lines[grp[0]].startTime - LEAD;
                 const end = gi === groups.length - 1 ? sEnd : lines[groups[gi + 1][0]].startTime - LEAD;
                 let plate = list[gi % list.length];
-                if (lastChorus && gi === groups.length - 1) plate = 'finale';
+                if (lastChorus && gi === groups.length - 1) plate = OUTRO;
                 if (plate === last && plate !== 'kinetic') plate = list[(gi + 1) % list.length];
                 push({ plate, start, end, kind, section: si, lines: grp, variant: (gi + si) % 3, flash: gi === 0 && kind === 'chorus' });
             });
@@ -174,19 +189,19 @@
         });
         const tailStart = entries.length ? entries[entries.length - 1].end : 0;
         if (duration - tailStart > 0.5) {
-            push({ plate: last === 'finale' ? 'finale' : 'finale', start: tailStart, end: duration, kind: 'outro', section: sections.length, lines: [], variant: 1, flash: false });
+            push({ plate: OUTRO, start: tailStart, end: duration, kind: 'outro', section: sections.length, lines: [], variant: 1, flash: false });
         }
         // 相邻同为 finale 并成一段
         for (let i = entries.length - 1; i > 0; i -= 1) {
-            if (entries[i].plate === 'finale' && entries[i - 1].plate === 'finale') {
+            if (entries[i].plate === OUTRO && entries[i - 1].plate === OUTRO) {
                 entries[i - 1].end = entries[i].end;
                 entries[i - 1].lines = entries[i - 1].lines.concat(entries[i].lines);
                 entries.splice(i, 1);
             }
         }
 
-        applyScript(entries, lines, script);
-        assignCuts(entries, sections, rot);
+        applyScript(entries, lines, script, platesOf(POOLS));
+        assignCuts(entries, sections, rot, OUTRO);
 
         // 首尾相接，不留缝
         for (let i = 1; i < entries.length; i += 1) entries[i].start = entries[i - 1].end;
@@ -204,7 +219,7 @@
         return Object.freeze({ entries: Object.freeze(entries), at, sections });
     };
 
-    const assignCuts = (entries, sections, rot) => {
+    const assignCuts = (entries, sections, rot, OUTRO) => {
         let lastChorus = -1;
         sections.forEach((s, i) => { if (s.kind === 'chorus') lastChorus = i; });
         let sectionCuts = 0;
@@ -213,7 +228,7 @@
             if (i === 0) { e.cut = 'none'; return; }
             const prev = entries[i - 1];
             const first = e.section !== prev.section || e.kind !== prev.kind;
-            if (e.plate === 'finale') e.cut = 'soft';
+            if (e.plate === OUTRO) e.cut = 'soft';
             else if (e.flash) e.cut = e.section === lastChorus && sections.length > 2 ? 'drop' : 'flash';
             else if (first) {
                 e.cut = e.kind === 'interlude' || e.kind === 'outro' ? 'soft' : (sectionCuts % 2 === 0 ? 'bars' : 'whip');
@@ -226,7 +241,7 @@
     };
 
     // 专属分镜脚本：from 匹配到的那句起换成指定分镜
-    const applyScript = (entries, lines, script) => {
+    const applyScript = (entries, lines, script, PLATES) => {
         const shots = Array.isArray(script?.shots) ? script.shots : [];
         if (!shots.length) return;
         const timeOf = (from) => {
@@ -255,5 +270,5 @@
         });
     };
 
-    global.MusicStageMvDirector = Object.freeze({ build, sectionsOf, PLATES, POOLS, CUT_TYPES });
+    global.MusicStageMvDirector = Object.freeze({ build, sectionsOf, PLATES, POOLS, STYLES, platesOf, CUT_TYPES });
 })(window);

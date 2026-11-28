@@ -1,5 +1,5 @@
 /*
- * 映画（mv）舞台的分镜库（三）：Q 版卡片堆（cards）、示波器（scope）、构成海报（poster）。
+ * 映画（mv）舞台的分镜库（三）：Q 版卡片堆（cards）、示波器（scope）。
  * 约定同 mv-plates.js。
  */
 (function (global) {
@@ -8,19 +8,7 @@
     const E = global.MusicStageMvEngine;
     const P = global.MusicStageMvPlates;
     const { clamp, ease, prog, rgba, font, hud, wordsOf, fit, isLatin, linear } = E;
-    const { keyWord, translationOf, display, fitStr, roundRect, sung, drawLine, solid, FULL, lineIn } = P.util;
-
-    // 按歌词挑 Nova 的表情
-    const EXPRESSIONS = ['happy', 'calm', 'thinking', 'shy', 'curious', 'excited', 'affectionate', 'surprised'];
-    const expressionOf = (line) => {
-        const s = String(line?.fullText || '');
-        if (/[?？]|为什么|怎么|是否|吗|why|how|what/i.test(s)) return 'curious';
-        if (/泪|哭|痛|伤|离开|再见|告别|孤单|寂寞|cry|tear|goodbye|alone|lonely/i.test(s)) return 'sad';
-        if (/爱|喜欢|想你|拥抱|love|heart|hold/i.test(s)) return 'affectionate';
-        if (/[!！]|飞|跑|冲|燃|fly|run|fire/i.test(s)) return 'excited';
-        if (/梦|星|夜|月|dream|star|night|moon/i.test(s)) return 'calm';
-        return EXPRESSIONS[(line?.index ?? 0) % 4];
-    };
+    const { keyWord, translationOf, display, fitStr, roundRect, sung, expressionOf } = P.util;
 
     /* ───────────── Q 版卡片堆 cards ───────────── */
 
@@ -282,136 +270,6 @@ void main() {
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.8 });
                 return { bloom: 0.7, ca: 0.15, vignette: 0.5 };
-            }
-        };
-    });
-
-    /* ───────────── 构成海报 poster ─────────────
-     * 浅色纸底 + 黑色巨字出血 + 红色几何（圆、斜带、条纹、准星），和夜色分镜交替，
-     * 给副歌换一种明暗节奏。三种构图按 variant 轮换。 */
-
-    const RED = '#e23a2e', INK = '#141214', CREAM = '#efe6d6';
-    P.register('poster', (ctx) => {
-        const { eng } = ctx;
-        return {
-            render(f, out) {
-                const { W, H, t, lt } = f;
-                const [la] = eng.layers;
-                const a = la.clear();
-                const v = f.entry.variant % 3;
-                const impact = f.audio.impact;
-                const line = f.line;
-                const upper = line && isLatin(line.fullText);
-                const words = line ? wordsOf(line).filter(w => w.core) : [];
-                const ki = line ? keyWord(line) : -1;
-                const key = words[Math.max(0, Math.min(words.length - 1, ki))];
-                const keyText = key ? display(key.core, upper) : (f.track.title || 'NOVA');
-                const snap = prog(lt, 0, 0.3, ease.outExpo);
-                a.fillStyle = CREAM;
-                a.fillRect(0, 0, W, H);
-                // 纸纹：很淡的横线
-                a.fillStyle = 'rgba(20,18,20,0.035)';
-                for (let y = 0; y < H; y += 6) a.fillRect(0, y, W, 1);
-
-                const rec = ctx.art?.maid;
-                const sil = rec?.ready ? solid(eng, rec, 'full-ink', INK, FULL) : null;
-                if (v === 0) {
-                    // 红色斜带横穿，巨字从右边砸进来，出血到画外
-                    a.save();
-                    a.translate(W * 0.5, H * 0.55); a.rotate(-0.32);
-                    a.fillStyle = RED;
-                    a.fillRect(-W * (0.2 + 0.8 * snap), -H * 0.07, W * 1.6 * snap, H * 0.14);
-                    a.restore();
-                    const size = H * 0.5;
-                    a.font = font('sans', size, 900);
-                    a.fillStyle = INK;
-                    a.textAlign = 'left';
-                    const tw = a.measureText(keyText).width;
-                    const x0 = W * 0.04 + (1 - snap) * W * 0.5 - lt * 10 - Math.max(0, tw - W * 0.9) * 0.3;
-                    a.fillText(keyText, x0, H * 0.5);
-                    if (sil) {
-                        const h = H * 0.86, w = h * sil.w / sil.h;
-                        const cx = W * 0.8, r = H * 0.26 * (1 + impact * 0.04);
-                        a.fillStyle = RED;
-                        a.beginPath(); a.arc(cx, H * 0.62, r * prog(lt, 0.05, 0.4, ease.outBack), 0, Math.PI * 2); a.fill();
-                        a.drawImage(sil.canvas, cx - w / 2, H - h + (1 - snap) * 60, w, h);
-                    }
-                } else if (v === 1) {
-                    // 正中大红圆 + 准星，人物剪影在圆里，重词竖排在左
-                    const r = H * 0.36 * (0.6 + 0.4 * snap) * (1 + impact * 0.05);
-                    a.fillStyle = RED;
-                    a.beginPath(); a.arc(W * 0.58, H * 0.5, r, 0, Math.PI * 2); a.fill();
-                    a.strokeStyle = INK; a.lineWidth = 2;
-                    a.beginPath(); a.moveTo(W * 0.58 - r * 1.3, H * 0.5); a.lineTo(W * 0.58 + r * 1.3, H * 0.5);
-                    a.moveTo(W * 0.58, H * 0.5 - r * 1.3); a.lineTo(W * 0.58, H * 0.5 + r * 1.3); a.stroke();
-                    a.beginPath(); a.arc(W * 0.58, H * 0.5, r * 1.12, 0, Math.PI * 2); a.stroke();
-                    if (sil) {
-                        const h = r * 2.3, w = h * sil.w / sil.h;
-                        a.save();
-                        a.beginPath(); a.arc(W * 0.58, H * 0.5, r, 0, Math.PI * 2); a.clip();
-                        a.drawImage(sil.canvas, W * 0.58 - w / 2, H * 0.5 - r * 0.85, w, h);
-                        a.restore();
-                    }
-                    const gs = E.graphemes(keyText).slice(0, 6);
-                    const size = Math.min(H * 0.58 / Math.max(1, gs.length), W * 0.15);
-                    a.font = font('sans', size, 900);
-                    a.fillStyle = INK;
-                    a.textAlign = 'center';
-                    gs.forEach((g, i) => {
-                        const k = prog(lt, 0.05 + i * 0.05, 0.25 + i * 0.05, ease.outExpo);
-                        a.globalAlpha = k;
-                        a.fillText(g, W * 0.16, H * 0.12 + size * (i + 0.85) - (1 - k) * 30);
-                    });
-                    a.globalAlpha = 1;
-                } else {
-                    // 左边黑白竖条纹 + 红准星 + 大百分比（这句唱到哪）
-                    const sw = W * 0.38 * snap;
-                    a.fillStyle = INK;
-                    for (let x = 0; x < sw; x += 28) a.fillRect(x, 0, 14, H);
-                    const lp = line ? clamp((t - line.startTime) / Math.max(0.3, line.endTime - line.startTime)) : 0;
-                    const cx = W * 0.22, cy = H * 0.42, r = H * 0.12;
-                    a.fillStyle = CREAM; a.beginPath(); a.arc(cx, cy, r * 1.25, 0, Math.PI * 2); a.fill();
-                    a.strokeStyle = RED; a.lineWidth = 10;
-                    a.beginPath(); a.arc(cx, cy, r, 0, Math.PI * 2); a.stroke();
-                    a.lineWidth = 8;
-                    a.beginPath(); a.moveTo(cx - r * 1.6, cy); a.lineTo(cx + r * 1.6, cy); a.moveTo(cx, cy - r * 1.6); a.lineTo(cx, cy + r * 1.6); a.stroke();
-                    a.font = font('narrow', H * 0.15, 700);
-                    a.fillStyle = INK; a.textAlign = 'left';
-                    a.fillText(`${String(Math.round(lp * 100)).padStart(2, '0')}%`, W * 0.03, H * 0.84);
-                    const size = fit(a, keyText, 'sans', 900, W * 0.5, H * 0.34, 60);
-                    a.font = font('sans', size, 900);
-                    a.fillStyle = RED;
-                    a.fillText(keyText, W * 0.46 + (1 - snap) * 80, H * 0.48);
-                }
-
-                // 歌词条：左下黑底白字块（第一种构图在右下）
-                if (line) {
-                    const k = lineIn(f, line);
-                    const bx = v === 2 ? W * 0.46 : W * 0.05, by = v === 2 ? H * 0.6 : v === 1 ? H * 0.82 : H * 0.78;
-                    const maxW = v === 0 ? W * 0.55 : W * 0.44;
-                    const size = fit(a, display(line.fullText, upper), 'sans', 800, maxW, 40, 18);
-                    a.globalAlpha = k;
-                    a.fillStyle = INK;
-                    a.fillRect(bx - 14, by - size * 1.1, Math.min(maxW, a.measureText(display(line.fullText, upper)).width) + 28 + 0, size * 1.55);
-                    drawLine(a, line, t, bx, by, { size, on: CREAM, off: 'rgba(239,230,214,0.35)', upper, key: ki, keyColour: RED, lift: 0 });
-                    const tr = translationOf(line);
-                    if (tr) {
-                        a.font = font('sans', 18, 600);
-                        a.fillStyle = 'rgba(20,18,20,0.7)';
-                        a.textAlign = 'left';
-                        a.fillText(fitStr(a, tr, maxW), bx, by + size * 0.75 + 16);
-                    }
-                    a.globalAlpha = 1;
-                }
-                // 版式小件：标签 + 细线 + 条码 + 时间码
-                const sec = String((f.entry.section ?? 0) + 1).padStart(3, '0');
-                hud.label(a, `SECTOR ${sec}`, W * 0.05, 64, { size: 14, weight: 700, colour: INK });
-                hud.rule(a, W * 0.05, 74, W * 0.05 + 180, RED, 2);
-                hud.label(a, hud.timecode(t), W * 0.95, 64, { size: 13, align: 'right', colour: 'rgba(20,18,20,0.6)' });
-                hud.barcode(a, W * 0.95 - 120, H - 70, 120, 26, f.entry.index * 7 + 3, 'rgba(20,18,20,0.75)');
-                hud.cropMarks(a, W, H, { colour: 'rgba(20,18,20,0.45)' });
-                eng.comp(la.upload(), out);
-                return { bloom: 0.08, threshold: 1.6, halation: 0.02, vignette: 0.35, grain: 0.5, ca: 0.08 };
             }
         };
     });
