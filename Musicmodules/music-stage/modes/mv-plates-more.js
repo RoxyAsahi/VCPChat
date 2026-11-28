@@ -1,0 +1,267 @@
+/*
+ * 映画（mv）舞台的分镜库（四）：星光云海（starroad）、冬日笔记（notebook）。
+ * 约定同 mv-plates.js。
+ */
+(function (global) {
+    'use strict';
+
+    const E = global.MusicStageMvEngine;
+    const P = global.MusicStageMvPlates;
+    const { clamp, ease, prog, rgba, font, hud, wordsOf, isLatin } = E;
+    const { keyWord, translationOf, display, fitStr, roundRect } = P.util;
+
+    const labelAndWord = (line) => {
+        const upper = isLatin(line.fullText);
+        const words = wordsOf(line);
+        let key = keyWord(line);
+        if (key < 0) key = 0;
+        if (!upper) key = Math.max(key, words.length - 4);
+        return { upper, pre: words.slice(0, key).map(w => w.text).join('').trim(), big: words.slice(key) };
+    };
+
+    /* ───────────── 星光公路 starroad（暗云海上两排巨字：白一排、粉一排，青色射线从下方炸开） ───────────── */
+
+    P.register('starroad', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+uniform float uT; uniform vec2 uFlare; uniform float uFlareK;
+void main() {
+    vec2 px = fragPx();
+    vec2 res = uRes / uScale;
+    vec2 uv = px / res;
+    vec3 col = vec3(0.006, 0.006, 0.01);
+    // 星
+    vec2 sc = floor(px / 3.0);
+    float st = step(0.9988, hash12(sc));
+    col += vec3(0.7, 0.8, 1.0) * st * (0.25 + 0.75 * hash12(sc + 3.0)) * (1.0 - uv.y * 0.6);
+    // 暗云海：下半屏透视 fbm，只有云顶被远处的光擦亮一点
+    float hz = 0.42;
+    if (uv.y > hz) {
+        float dz = (uv.y - hz);
+        vec2 w = vec2((uv.x - 0.5) / (dz + 0.04), 1.0 / (dz + 0.04)) * 0.9;
+        w.y += uT * 0.25;
+        float n = fbm(w * 0.6 + vec2(0.0, uT * 0.05));
+        float n2 = fbm(w * 1.7 + 4.0);
+        float c = smoothstep(0.35, 0.8, n * 0.75 + n2 * 0.35);
+        float rim = smoothstep(0.55, 0.62, n) * (1.0 - smoothstep(0.62, 0.78, n));
+        float fade = smoothstep(hz, hz + 0.12, uv.y);
+        vec3 cloud = vec3(0.03, 0.028, 0.036) * c + vec3(0.06, 0.05, 0.07) * rim;
+        cloud += vec3(0.08, 0.05, 0.08) * rim * exp(-length(uv - uFlare) * 3.0) * uFlareK;
+        col = mix(col, cloud, fade * 0.95);
+    }
+    // 远处的大光点（星）
+    float d = length((uv - uFlare) * vec2(res.x / res.y, 1.0));
+    col += vec3(1.0, 0.82, 0.92) * (0.012 / (d * d + 0.0004)) * 0.02 * uFlareK;
+    col += vec3(0.9, 0.5, 0.75) * exp(-d * 9.0) * 0.18 * uFlareK;
+    // 四角星芒
+    vec2 q = (uv - uFlare) * vec2(res.x / res.y, 1.0);
+    col += vec3(1.0, 0.85, 0.95) * (exp(-abs(q.y) * 500.0) * exp(-abs(q.x) * 7.0) + exp(-abs(q.x) * 500.0) * exp(-abs(q.y) * 9.0)) * 0.5 * uFlareK;
+    gl_FragColor = vec4(col, 1.0);
+}`, { uT: { value: 0 }, uFlare: { value: new eng.T.Vector2(0.62, 0.3) }, uFlareK: { value: 1 } });
+        const R = P.util.rng(77);
+        const RAYS = Array.from({ length: 22 }, () => ({ a: -Math.PI * (0.02 + R() * 0.96), len: 0.25 + R() * 0.6, w: 0.6 + R() * 1.4, d: R() * 0.3 }));
+        const SHARDS = Array.from({ length: 10 }, () => ({ a: -Math.PI * R(), r: 0.2 + R() * 0.5, s: 4 + R() * 8, rot: R() * 6 }));
+        const DOTS = Array.from({ length: 3 }, () => ({ x: 0.55 + R() * 0.4, y: 0.12 + R() * 0.3, r: 3 + R() * 4 }));
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const v = f.entry.variant;
+                const impact = f.audio.impact;
+                // 光点从右上慢慢移到中间；变体 1 停在左边
+                const fx = v === 1 ? 0.3 + lt * 0.006 : 0.66 - lt * 0.01;
+                bg.set({ uT: t, uFlare: new eng.T.Vector2(clamp(fx, 0.15, 0.85), 0.3 + Math.sin(t * 0.3) * 0.02), uFlareK: 0.8 + impact * 0.8 }).render(out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                // 远处几颗青白小光球
+                DOTS.forEach((d) => {
+                    const g = b.createRadialGradient(d.x * W, d.y * H, 0, d.x * W, d.y * H, d.r * 4);
+                    g.addColorStop(0, 'rgba(230,245,255,0.95)'); g.addColorStop(0.25, 'rgba(126,200,255,0.5)'); g.addColorStop(1, 'rgba(126,200,255,0)');
+                    b.fillStyle = g; b.beginPath(); b.arc(d.x * W, d.y * H, d.r * 4, 0, Math.PI * 2); b.fill();
+                });
+                const line = f.line;
+                let burst = 0;
+                if (line) {
+                    const k = P.util.lineIn(f, line);
+                    const lw = labelAndWord(line);
+                    const upper = lw.upper;
+                    // 中文整句拆两排（白一排、粉一排）；英文前半句做小标签
+                    const big = upper ? lw.big : wordsOf(line);
+                    const pl = (f.lines || []).find(l => l.index === line.index - 1);
+                    const pre = upper ? lw.pre : (pl ? (pl.fullText || '') : '');
+                    // 第二排开唱的那一刻炸开射线
+                    a.font = font('display', 100, 900);
+                    const ws = big.map(w => a.measureText(display(w.text, upper)).width);
+                    const tot = ws.reduce((m, x) => m + x, 0);
+                    let acc = 0, cut = big.length;
+                    for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot * 0.45) { cut = i; break; } }
+                    const rows = [big.slice(0, cut), big.slice(cut)].filter(r => r.length);
+                    const size = P.util.rowsFit(a, rows, W * 0.6, H * 0.16, 'display', upper);
+                    const x0 = W * 0.06, y0 = H * 0.36;
+                    a.save(); a.globalAlpha = k;
+                    a.font = font('mono', 12, 700); a.fillStyle = rgba('bone', 0.85);
+                    if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x0, y0);
+                    rows.forEach((r, i) => {
+                        P.util.typeWords(a, r, t, x0, y0 + size * (1.05 + i * 1.0), { size, fill: i ? rgba('pink', 1) : rgba('bone', 1), outline: i ? 'rgba(126,200,255,0.55)' : 'rgba(126,200,255,0.4)', upper });
+                    });
+                    a.restore();
+                    const r2 = rows[rows.length - 1];
+                    if (r2 && r2[0]) burst = prog(t, r2[0].start - 0.05, r2[0].start + 0.5, ease.outCubic) * (1 - prog(t, r2[0].start + 1.2, r2[0].start + 3.5));
+                }
+                // 青色射线：从下方中间往上炸开，跟着第二排出来
+                if (burst > 0.01) {
+                    const cx = W * 0.5, cy = H * 0.86;
+                    b.lineCap = 'round';
+                    RAYS.forEach((r) => {
+                        const k = clamp((burst - r.d) / (1 - r.d));
+                        if (k <= 0) return;
+                        const L = r.len * H * (0.4 + 0.9 * k);
+                        const s0 = L * 0.15 * k;
+                        b.strokeStyle = `rgba(126,200,255,${0.75 * k})`; b.lineWidth = r.w;
+                        b.beginPath(); b.moveTo(cx + Math.cos(r.a) * s0, cy + Math.sin(r.a) * s0 * 0.6); b.lineTo(cx + Math.cos(r.a) * L * 1.8, cy + Math.sin(r.a) * L * 0.6); b.stroke();
+                    });
+                    SHARDS.forEach((s) => {
+                        const R2 = s.r * H * (0.3 + burst);
+                        const x = cx + Math.cos(s.a) * R2 * 1.8, y = cy + Math.sin(s.a) * R2 * 0.7;
+                        a.save(); a.translate(x, y); a.rotate(s.rot + t); a.globalAlpha = burst;
+                        a.fillStyle = 'rgba(126,200,255,0.8)'; a.beginPath(); a.moveTo(0, -s.s); a.lineTo(s.s * 0.7, s.s * 0.6); a.lineTo(-s.s * 0.7, s.s * 0.6); a.closePath(); a.fill();
+                        a.restore();
+                    });
+                }
+                hud.label(a, 'INTERSTELLAR ROUTE  //  STARLIGHT SIGNAL LOCKED', W * 0.035, H * 0.09, { size: 9, colour: rgba('pink', 0.7) });
+                hud.label(a, 'TARGET: LONELY ROADS  ·  CLOUD DECK 4.2 AU', W * 0.035, H * 0.09 + 14, { size: 9, colour: rgba('bone', 0.4) });
+                P.util.plateFrame(a, f, W, H, { tag: 'STARLIGHT // CLOUD DECK', accent: 'pink' });
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.5 });
+                return { bloom: 0.45, halation: 0.04, vignette: 0.6, threshold: 0.95, grain: 0.05, ca: 0.15 + impact * 0.4 };
+            }
+        };
+    });
+
+
+    /* ───────────── 冬日笔记 notebook（方格本：手写句子、贴着的雪花速写慢慢化成嫩芽，右上气温回升） ───────────── */
+
+    P.register('notebook', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+void main() {
+    vec2 px = fragPx();
+    vec2 res = uRes / uScale;
+    float fib = fbm(px * 0.03) * 0.6 + fbm(px * 0.2) * 0.4;
+    vec3 col = vec3(0.93, 0.91, 0.87) * (0.95 + 0.06 * fib);
+    vec2 g = 16.0 - abs(mod(px, 32.0) - 16.0);
+    col -= vec3(0.03, 0.025, 0.02) * pxLine(min(g.x, g.y), 0.7);
+    // 左边红色页边线
+    col = mix(col, vec3(0.86, 0.45, 0.52), pxLine(abs(px.x - res.x * 0.075), 0.8) * 0.5);
+    vec2 d = vUv - 0.5;
+    col *= 1.0 - dot(d, d) * 0.3;
+    gl_FragColor = vec4(col, 1.0);
+}`, {});
+        const INK = 'rgba(34,32,42,0.92)', FAINT = 'rgba(40,40,52,0.45)', RED = '#d23a5e';
+        const snowflake = (a, cx, cy, r, k) => {
+            a.save(); a.translate(cx, cy); a.strokeStyle = `rgba(40,38,50,${0.85 * k})`; a.lineWidth = 1.4; a.lineCap = 'round';
+            for (let i = 0; i < 6; i += 1) {
+                a.save(); a.rotate(i * Math.PI / 3);
+                a.beginPath(); a.moveTo(0, 0); a.lineTo(0, -r);
+                for (const f of [0.35, 0.6, 0.82]) { const L = r * (0.32 - f * 0.18); a.moveTo(0, -r * f); a.lineTo(-L, -r * f - L); a.moveTo(0, -r * f); a.lineTo(L, -r * f - L); }
+                a.stroke(); a.restore();
+            }
+            a.fillStyle = `rgba(224,69,122,${0.5 * k})`; a.beginPath(); a.arc(0, 0, r * 0.08, 0, Math.PI * 2); a.fill();
+            a.restore();
+        };
+        const sprout = (a, x, y, h, k) => {
+            if (k <= 0) return;
+            a.save(); a.strokeStyle = 'rgba(60,70,60,0.85)'; a.lineWidth = 1.6; a.lineCap = 'round';
+            const top = y - h * k;
+            a.beginPath(); a.moveTo(x, y); a.quadraticCurveTo(x - 4, (y + top) / 2, x, top); a.stroke();
+            a.fillStyle = 'rgba(224,69,122,0.75)';
+            const lk = clamp((k - 0.4) / 0.6);
+            a.beginPath(); a.ellipse(x - 10 * lk, top + 6, 11 * lk, 4 * lk, -0.5, 0, Math.PI * 2); a.fill();
+            a.fillStyle = 'rgba(90,140,110,0.75)';
+            a.beginPath(); a.ellipse(x + 10 * lk, top + 10, 10 * lk, 3.6 * lk, 0.5, 0, Math.PI * 2); a.fill();
+            const g = a.createRadialGradient(x, y, 0, x, y, 30); g.addColorStop(0, 'rgba(126,200,255,0.25)'); g.addColorStop(1, 'rgba(126,200,255,0)');
+            a.fillStyle = g; a.beginPath(); a.arc(x, y, 30, 0, Math.PI * 2); a.fill();
+            a.restore();
+        };
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const dur = Math.max(3, f.entry.end - f.entry.start);
+                const p = clamp(lt / dur);
+                bg.set({}).render(out);
+                const [la] = eng.layers;
+                const a = la.clear();
+                // 打孔
+                for (const y of [0.3, 0.55, 0.8]) { a.fillStyle = 'rgba(20,18,24,0.85)'; a.beginPath(); a.arc(W * 0.035, H * y, 7, 0, Math.PI * 2); a.fill(); }
+                // 页眉
+                a.font = font('mono', 9, 700); a.fillStyle = FAINT;
+                a.fillText(`STUDENT: NOVA   ·   NOTEBOOK NO. ${String(21 + f.entry.index).padStart(3, '0')}   ·   WINTER → SPRING OBSERVATION`, W * 0.17, H * 0.2);
+                // 右上气温：从零下慢慢回到零上
+                const temp = -12.4 + p * 23.2;
+                a.font = font('mono', 22, 700); a.textAlign = 'right';
+                a.fillStyle = temp < 0 ? 'rgba(70,170,230,0.95)' : 'rgba(224,69,122,0.95)';
+                a.fillText(`${temp >= 0 ? '+' : ''}${temp.toFixed(1)}°C`, W * 0.92, H * 0.21); a.textAlign = 'left';
+                // 贴着的卡片：雪花速写，后半段化掉、旁边长出嫩芽
+                const cx = W * 0.72, cy = H * 0.4, cw = W * 0.17, ch = H * 0.3;
+                a.save(); a.translate(cx, cy); a.rotate(-0.02);
+                a.shadowColor = 'rgba(0,0,0,0.12)'; a.shadowBlur = 10; a.shadowOffsetY = 3;
+                a.fillStyle = '#fbfaf7'; a.fillRect(-cw / 2, -ch / 2, cw, ch); a.shadowColor = 'transparent';
+                a.font = font('mono', 7, 700); a.fillStyle = FAINT; a.fillText('SPECIMEN 001  ·  SNOW CRYSTAL SKETCH (6x)', -cw / 2 + 8, -ch / 2 + 14);
+                const melt = prog(p, 0.55, 0.9);
+                snowflake(a, 0, 4, Math.min(cw, ch) * 0.3 * (1 - melt * 0.7), 1 - melt * 0.85);
+                a.fillStyle = 'rgba(236,222,190,0.75)';
+                a.save(); a.translate(-cw / 2 + 6, -ch / 2 - 2); a.rotate(-0.6); a.fillRect(-22, -7, 44, 14); a.restore();
+                a.save(); a.translate(cw / 2 - 6, ch / 2 + 2); a.rotate(-0.6); a.fillRect(-22, -7, 44, 14); a.restore();
+                a.restore();
+                sprout(a, cx + cw * 0.38, cy + ch * 0.72, H * 0.09, prog(p, 0.7, 1, ease.outCubic));
+                // 手写句子：这一镜已经唱过的句子一行行写下来
+                const shot = f.shot || [];
+                const x0 = W * 0.13;
+                let y = H * 0.33;
+                const cur = f.line;
+                shot.forEach((l) => {
+                    if (t < l.startTime - 0.1) return;
+                    const words = wordsOf(l);
+                    let key = keyWord(l); if (key < 0) key = words.length - 1;
+                    const size = Math.round(H * 0.044);
+                    let x = x0;
+                    words.forEach((w, i) => {
+                        const on = prog(t, w.start - 0.05, w.start + 0.25);
+                        if (on <= 0) return;
+                        const hot = i >= key && !isLatin(l.fullText) ? i >= words.length - 2 : i === key;
+                        a.font = font('serif', size, 400, 'italic');
+                        a.fillStyle = hot ? `rgba(224,69,122,${on})` : `rgba(34,32,42,${0.9 * on})`;
+                        a.fillText(w.text, x, y);
+                        x += a.measureText(w.text).width;
+                    });
+                    const tr = translationOf(l);
+                    if (tr) { a.font = font('sans', 12, 400); a.fillStyle = l === cur ? 'rgba(40,40,52,0.6)' : 'rgba(40,40,52,0.35)'; a.fillText(fitStr(a, tr, W * 0.45), x0, y + size * 0.85); }
+                    y += size * 2.1;
+                });
+                // 红勾 + 批注
+                const ck = prog(p, 0.25, 0.4);
+                if (ck > 0) {
+                    const bx = W * 0.48, by = H * 0.33;
+                    a.strokeStyle = RED; a.lineWidth = 3; a.lineCap = 'round'; a.beginPath();
+                    a.moveTo(bx, by); a.lineTo(bx + 10 * Math.min(1, ck * 2), by + 12 * Math.min(1, ck * 2));
+                    if (ck > 0.5) a.lineTo(bx + 10 + 26 * (ck - 0.5) * 2, by + 12 - 34 * (ck - 0.5) * 2);
+                    a.stroke();
+                    a.font = font('serif', 13, 400, 'italic'); a.fillStyle = `rgba(224,69,122,${ck})`; a.fillText('← Good work.  (Nova)', bx + 46, by - 4);
+                }
+                // 左下 Q 版贴纸
+                const chibi = ctx.chibi?.(P.util.expressionOf(cur));
+                if (chibi?.ready) {
+                    const sx = W * 0.1, sy = H * 0.72, ss = H * 0.11;
+                    a.save(); a.translate(sx + ss / 2, sy + ss / 2); a.rotate(-0.05);
+                    a.fillStyle = '#fff'; a.shadowColor = 'rgba(0,0,0,0.15)'; a.shadowBlur = 6; roundRect(a, -ss / 2 - 6, -ss / 2 - 6, ss + 12, ss + 12, 10); a.fill(); a.shadowColor = 'transparent';
+                    a.drawImage(chibi.img, -ss / 2, -ss / 2, ss, ss);
+                    a.restore();
+                }
+                P.util.plateFrame(a, f, W, H, { tag: "NOVA'S WINTER NOTEBOOK  //  SNOWFLAKE MELT", accent: 'pink', dark: false });
+                eng.comp(la.upload(), out);
+                return { bloom: 0.08, halation: 0, vignette: 0.25, threshold: 1.2, grain: 0.05, ca: 0 };
+            }
+        };
+    });
+
+})(window);
