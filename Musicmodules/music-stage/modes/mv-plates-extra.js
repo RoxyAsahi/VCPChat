@@ -762,6 +762,20 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                     const tr = translationOf(line);
                     if (tr) { a.font = font('serif', size * 0.6, 400, 'italic'); a.fillStyle = rgba('pink', 0.85); a.fillText(fitStr(a, tr, W * 0.4), W * 0.95, H * 0.24 + size * 1.1); }
                     a.restore();
+                } else {
+                    // 间奏里没在唱：引上一句当回声，右下角倒数下一句
+                    let echo = null; for (const l of (f.lines || [])) if (l.startTime < t) echo = l;
+                    const nextL = (f.lines || []).find(l => l.startTime > t);
+                    const k = prog(lt, 0.4, 1.6);
+                    a.save(); a.globalAlpha = k; a.textAlign = 'right';
+                    const q = echo ? echo.fullText : String(f.track.title || '');
+                    const size = fit(a, q, 'serif', 400, W * 0.4, H * 0.04, 18, 'italic');
+                    a.font = font('serif', size, 400, 'italic'); a.fillStyle = rgba('bone', 0.8);
+                    a.fillText(q, W * 0.95, H * 0.24);
+                    a.font = font('serif', size * 0.6, 400, 'italic'); a.fillStyle = rgba('pink', 0.8);
+                    a.fillText(echo ? '— an echo from the last verse' : (f.track.artist || ''), W * 0.95, H * 0.24 + size * 1.1);
+                    if (nextL) hud.label(a, `NEXT LINE IN ${(nextL.startTime - t).toFixed(1)}s`, W * 0.95, H * 0.24 + size * 1.1 + 22, { size: 9, align: 'right', colour: rgba('gold', 0.8) });
+                    a.restore();
                 }
                 hud.label(a, 'LANDS-END NIGHT SKYLINE  //  CHOSEN WORLD', W * 0.95, H * 0.16, { size: 9, align: 'right', colour: rgba('bone', 0.45) });
                 P.util.plateFrame(a, f, W, H, { tag: 'ACADEMY CITY AT NIGHT', accent: 'gold' });
