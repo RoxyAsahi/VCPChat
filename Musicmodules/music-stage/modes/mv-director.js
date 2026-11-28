@@ -33,7 +33,7 @@
             chorus: ['kinetic', 'crystal', 'runway', 'starroad', 'kinetic', 'blackhole'],
             bridge: ['city', 'mobius', 'cards', 'atlas', 'paper'],
             interlude: ['scope', 'city', 'blackhole'],
-            outro: ['finale']
+            outro: ['finale', 'letter']
         }),
         poster: Object.freeze({
             intro: ['poster-title'],
@@ -189,7 +189,14 @@
         });
         const tailStart = entries.length ? entries[entries.length - 1].end : 0;
         if (duration - tailStart > 0.5) {
-            push({ plate: OUTRO, start: tailStart, end: duration, kind: 'outro', section: sections.length, lines: [], variant: 1, flash: false });
+            // 尾巴够长、舞台有信纸镜时，先落一张信纸再进片尾
+            const LETTER = POOLS.outro[1];
+            let ts = tailStart;
+            if (LETTER && duration - tailStart > 16) {
+                ts = tailStart + Math.min(12, (duration - tailStart) * 0.45);
+                push({ plate: LETTER, start: tailStart, end: ts, kind: 'outro', section: sections.length, lines: [], variant: 0, flash: false });
+            }
+            push({ plate: OUTRO, start: ts, end: duration, kind: 'outro', section: sections.length, lines: [], variant: 1, flash: false });
         }
         // 相邻同为 finale 并成一段
         for (let i = entries.length - 1; i > 0; i -= 1) {

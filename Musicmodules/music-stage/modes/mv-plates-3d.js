@@ -336,21 +336,35 @@ void main() {
         const T = eng.T;
         const scene = new T.Scene();
         const camera = new T.PerspectiveCamera(60, 16 / 9, 0.05, 200);
-        // 方形长廊：每隔一段一个矩形框，四壁再拉纵向线
-        const RINGS = 90, SPOKES = 48, DEPTH = 60;
+        // 敞开的长廊：地面格线、顶上一排灯板，两侧是线框楼块（原版那种城市长廊）
+        const DEPTH = 60;
         const verts = [];
         const HW = 2.6, HH = 1.6;
-        const at = (a) => { const c = Math.cos(a), si = Math.sin(a); const k = 1 / Math.max(Math.abs(c) / HW, Math.abs(si) / HH); return [c * k, si * k]; };
-        for (let i = 0; i < RINGS; i += 1) {
-            const z = i / RINGS * DEPTH;
-            for (let j = 0; j < SPOKES; j += 1) {
-                const [x0, y0] = at(j / SPOKES * Math.PI * 2), [x1, y1] = at((j + 1) / SPOKES * Math.PI * 2);
-                verts.push(x0, y0, -z, x1, y1, -z);
-            }
+        const seg = (x0, y0, z0, x1, y1, z1) => verts.push(x0, y0, -z0, x1, y1, -z1);
+        for (let x = -HW; x <= HW + 1e-6; x += HW / 3) seg(x, -HH, 0, x, -HH, DEPTH);
+        for (let z = 0; z < DEPTH; z += 1.5) seg(-HW, -HH, z, HW, -HH, z);
+        for (let z = 2; z < DEPTH; z += 5) {
+            const w = 1.1, d = 1.2;
+            seg(-w, HH, z, w, HH, z); seg(-w, HH, z + d, w, HH, z + d); seg(-w, HH, z, -w, HH, z + d); seg(w, HH, z, w, HH, z + d);
         }
-        for (let j = 0; j < SPOKES; j += 1) {
-            const [x, y] = at(j / SPOKES * Math.PI * 2);
-            verts.push(x, y, 0, x, y, -DEPTH);
+        const box = (x0, x1, h, z0, z1) => {
+            const y0 = -HH, y1 = -HH + h;
+            [[x0, z0], [x1, z0], [x1, z1], [x0, z1]].forEach(([x, z], i, arr) => {
+                const [nx, nz] = arr[(i + 1) % 4];
+                seg(x, y0, z, nx, y0, nz); seg(x, y1, z, nx, y1, nz); seg(x, y0, z, x, y1, z);
+            });
+            // 楼层线
+            for (let y = y0 + 0.6; y < y1; y += 0.6) { seg(x0, y, z0, x1, y, z0); const xi = Math.abs(x0) < Math.abs(x1) ? x0 : x1; seg(xi, y, z0, xi, y, z1); }
+        };
+        const BR = P.util.rng(5);
+        for (const side of [-1, 1]) {
+            let z = 0.5;
+            while (z < DEPTH) {
+                const d = 1.6 + BR() * 2.6, h = 1.8 + BR() * 4.5, w = 1.4 + BR() * 2.2, gap = 0.4 + BR() * 1.2;
+                const xa = side * (HW + 0.3 + BR() * 0.4), xb = xa + side * w;
+                box(Math.min(xa, xb), Math.max(xa, xb), h, z, z + d);
+                z += d + gap;
+            }
         }
         const geo = new T.BufferGeometry();
         geo.setAttribute('position', new T.BufferAttribute(new Float32Array(verts), 3));
@@ -407,8 +421,8 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                 a.globalAlpha = k;
                 a.strokeStyle = rgba('bone', 0.35); a.lineWidth = 1;
                 a.beginPath(); a.moveTo(sx + sw * 0.2, 0); a.lineTo(sx + sw * 0.2, sy); a.moveTo(sx + sw * 0.8, 0); a.lineTo(sx + sw * 0.8, sy); a.stroke();
-                a.fillStyle = 'rgba(6,8,14,0.88)'; a.fillRect(sx, sy, sw, sh);
-                a.strokeStyle = rgba('cyan', 0.9); a.lineWidth = 2; a.strokeRect(sx, sy, sw, sh);
+                a.fillStyle = 'rgba(92,92,102,0.9)'; a.fillRect(sx, sy, sw, sh);
+                a.strokeStyle = rgba('bone', 0.85); a.lineWidth = 3; a.strokeRect(sx, sy, sw, sh);
                 a.fillStyle = rgba('pink', 0.95); a.fillRect(sx, sy, sw, 18);
                 a.font = font('mono', 11, 700); a.fillStyle = '#16060c';
                 a.fillText(`SECTOR ${String(f.entry.index).padStart(2, '0')}  //  ${line ? 'NOW PASSING' : 'INTERLUDE'}`, sx + 10, sy + 13);
@@ -416,9 +430,9 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                 if (line) {
                     const upper = isLatin(line.fullText);
                     const size = fit(a, display(line.fullText, upper), 'display', 900, sw - 48, sh * 0.42, 22);
-                    P.util.typeWords(a, wordsOf(line), t, W / 2, sy + 18 + (sh - 18) * 0.5 + size * 0.36, { size, align: 'center', fill: rgba('bone', 1), outline: rgba('cyan', 0.5), upper });
+                    P.util.typeWords(a, wordsOf(line), t, W / 2, sy + 18 + (sh - 18) * 0.5 + size * 0.36, { size, align: 'center', fill: rgba('bone', 1), outline: 'rgba(230,226,236,0.45)', upper });
                 } else {
-                    const title = f.track.title || '';
+                    const title = String(f.track.title || '').replace(/\.[a-z0-9]{2,4}$/i, '');
                     const size = fit(a, title, 'serif', 400, sw - 48, sh * 0.36, 20, 'italic');
                     a.font = font('serif', size, 400, 'italic'); a.fillStyle = rgba('pink', 0.95); a.textAlign = 'center';
                     a.fillText(title, W / 2, sy + 18 + (sh - 18) * 0.5 + size * 0.35);
@@ -554,7 +568,7 @@ void main() {
                     a.font = font('mono', 10, 700); a.fillStyle = '#1a1004'; a.fillText('END CARD  ·  FIN.', cx + 6, cy - 7.5);
                     a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('bone', 0.75);
                     a.fillText('thank you for listening', cx + 28, cy + 52);
-                    const title = f.track.title || '';
+                    const title = String(f.track.title || '').replace(/\.[a-z0-9]{2,4}$/i, '');
                     const size = fit(a, display(title, isLatin(title)), 'display', 900, cw - 56, 92, 28);
                     a.font = font('display', size, 900); a.fillStyle = rgba('gold', 1);
                     a.fillText(display(title, isLatin(title)), cx + 28, cy + 64 + size);
@@ -774,6 +788,150 @@ void main() {
         };
     });
     const sungNow = (w, t) => clamp((t - w.start + 0.05) / 0.2);
+
+
+    /* ───────────── 信纸 letter（一张志愿单从夜空飘落到木桌上，片尾前的一镜） ───────────── */
+
+    P.register('letter', (ctx) => {
+        const { eng } = ctx;
+        const T = eng.T;
+        const scene = new T.Scene();
+        const camera = new T.PerspectiveCamera(34, 16 / 9, 0.1, 100);
+        // 桌面：橙褐木纹，近处亮远处暗
+        const deskMat = new T.ShaderMaterial({
+            uniforms: { uT: { value: 0 } },
+            vertexShader: 'varying vec2 vP; varying float vD; void main() { vP = position.xy; vec4 mv = modelViewMatrix * vec4(position, 1.0); vD = -mv.z; gl_Position = projectionMatrix * mv; }',
+            fragmentShader: `
+uniform float uT; varying vec2 vP; varying float vD;
+float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
+void main() {
+    vec2 p = vP;
+    float warp = n2(p * vec2(0.4, 1.2)) * 2.0 + n2(p * vec2(1.5, 4.0)) * 0.5;
+    float g = sin(p.y * 9.0 + warp * 5.0) * 0.5 + 0.5;
+    float fine = n2(vec2(p.x * 0.6, p.y * 60.0 + warp * 8.0));
+    vec3 a = vec3(0.30, 0.075, 0.02), b = vec3(0.55, 0.17, 0.05);
+    vec3 col = mix(a, b, g * 0.7 + fine * 0.3);
+    col *= 0.75 + 0.35 * n2(p * 0.3);
+    float sheen = pow(max(0.0, 1.0 - abs(p.x * 0.12 - 0.15) - abs(p.y + 1.0) * 0.15), 4.0);
+    col += vec3(0.25, 0.1, 0.04) * sheen;
+    col *= exp(-max(0.0, vD - 5.0) * 0.18);
+    gl_FragColor = vec4(col, 1.0);
+}`
+        });
+        const desk = new T.Mesh(new T.PlaneGeometry(40, 30, 1, 1), deskMat);
+        desk.rotation.x = -Math.PI / 2;
+        scene.add(desk);
+        // 信纸：Canvas 贴图，顶点着色器里做一点卷边
+        const CW = 600, CH = 840;
+        const canvas = document.createElement('canvas'); canvas.width = CW; canvas.height = CH;
+        const tex = new T.CanvasTexture(canvas); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
+        const paperMat = new T.ShaderMaterial({
+            transparent: true, side: T.DoubleSide,
+            uniforms: { uMap: { value: tex }, uCurl: { value: 0 }, uLight: { value: 1 } },
+            vertexShader: 'uniform float uCurl; varying vec2 vUv; varying float vS; void main() { vUv = uv; vec3 p = position; float c = uCurl * (pow(abs(p.x) / 1.5, 2.0) * 0.35 + (sin(p.y * 1.3) + 1.0) * 0.06); p.z += c; vS = c; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+            fragmentShader: 'uniform sampler2D uMap; uniform float uLight; varying vec2 vUv; varying float vS; void main() { vec4 c = texture2D(uMap, vUv); c.rgb *= uLight * (0.92 + vS * 0.4); gl_FragColor = c; }'
+        });
+        const paper = new T.Mesh(new T.PlaneGeometry(3, 4.2, 24, 24), paperMat);
+        scene.add(paper);
+        // 纸下的影子
+        const shadowMat = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
+        const shadow = new T.Mesh(new T.PlaneGeometry(3.3, 4.5), shadowMat);
+        shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.005;
+        scene.add(shadow);
+        [desk.geometry, deskMat, paper.geometry, paperMat, tex, shadow.geometry, shadowMat].forEach(eng.track);
+        const R = P.util.rng(31);
+        const PETALS = Array.from({ length: 26 }, () => ({ x: R(), y: R(), s: 2 + R() * 4, v: 0.02 + R() * 0.05, ph: R() * 6 }));
+        let drawn = '';
+        const paint = (title, big, chibi) => {
+            const key = `${title}|${big}|${chibi ? 1 : 0}`;
+            if (key === drawn) return;
+            drawn = key;
+            const c = canvas.getContext('2d');
+            c.clearRect(0, 0, CW, CH);
+            c.fillStyle = '#fbeef0'; c.fillRect(0, 0, CW, CH);
+            // 纸纹
+            for (let i = 0; i < 1400; i += 1) { c.fillStyle = `rgba(200,150,160,${0.03 + R() * 0.04})`; c.fillRect(R() * CW, R() * CH, 1.5, 1.5); }
+            // 粉色描边框
+            c.strokeStyle = '#ef9ab4'; c.lineWidth = 6; c.strokeRect(36, 120, CW - 72, CH - 200);
+            c.strokeStyle = 'rgba(239,154,180,0.5)'; c.lineWidth = 2; c.strokeRect(48, 132, CW - 96, CH - 224);
+            // 顶上的缎带标题
+            c.fillStyle = '#f7b3c6'; c.beginPath(); c.moveTo(70, 46); c.lineTo(CW - 70, 46); c.lineTo(CW - 90, 76); c.lineTo(CW - 70, 106); c.lineTo(70, 106); c.lineTo(90, 76); c.closePath(); c.fill();
+            c.fillStyle = '#c23a62'; c.font = font('serif', 30, 600); c.textAlign = 'center';
+            c.fillText(fitStr(c, `${title}  ·  星途志愿单`, CW - 200), CW / 2, 87);
+            // 横线
+            c.strokeStyle = 'rgba(214,120,150,0.35)'; c.lineWidth = 1.5;
+            for (let y = 420; y < CH - 120; y += 44) { c.beginPath(); c.moveTo(80, y); c.lineTo(CW - 80, y); c.stroke(); }
+            // 手写大字 + 下划线 + 小星
+            c.save(); c.translate(CW / 2, 300); c.rotate(-0.06);
+            let sz = 92; c.font = font('display', sz, 700);
+            while (c.measureText(big).width > CW - 150 && sz > 40) { sz -= 4; c.font = font('display', sz, 700); }
+            c.fillStyle = '#e0457a'; c.fillText(big, 0, 0);
+            c.strokeStyle = '#e0457a'; c.lineWidth = 5; c.lineCap = 'round';
+            const bw = Math.min(CW - 150, c.measureText(big).width);
+            c.beginPath(); c.moveTo(-bw / 2, sz * 0.32); c.quadraticCurveTo(0, sz * 0.42, bw / 2, sz * 0.26); c.stroke();
+            c.beginPath(); c.moveTo(-bw / 2 + 10, sz * 0.48); c.quadraticCurveTo(0, sz * 0.56, bw / 2 - 30, sz * 0.44); c.stroke();
+            c.restore();
+            // 角落花簇
+            const bloom = (x, y, n) => { for (let i = 0; i < n; i += 1) { const r = 8 + R() * 14, px = x + (R() - 0.5) * 120, py = y + (R() - 0.5) * 80; c.fillStyle = `rgba(${240 + R() * 15},${150 + R() * 50},${175 + R() * 40},0.8)`; for (let k = 0; k < 5; k += 1) { const an = k / 5 * Math.PI * 2; c.beginPath(); c.ellipse(px + Math.cos(an) * r * 0.6, py + Math.sin(an) * r * 0.6, r * 0.5, r * 0.32, an, 0, Math.PI * 2); c.fill(); } c.fillStyle = '#fff3c4'; c.beginPath(); c.arc(px, py, r * 0.18, 0, Math.PI * 2); c.fill(); } };
+            bloom(90, 150, 9); bloom(CW - 100, CH - 110, 8); bloom(80, CH - 120, 6);
+            // 红色火漆
+            c.fillStyle = '#d9324f'; c.beginPath(); c.arc(CW - 110, CH - 150, 34, 0, Math.PI * 2); c.fill();
+            c.fillStyle = '#f6c24a'; c.font = font('serif', 34, 700); c.fillText('★', CW - 110, CH - 138);
+            // 左下 Q 版 Nova
+            if (chibi) c.drawImage(chibi, 70, CH - 260, 170, 170);
+            c.textAlign = 'left';
+            tex.needsUpdate = true;
+        };
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                const dur = Math.max(4, f.entry.end - f.entry.start);
+                const title = String(f.track.title || 'NOVA').replace(/\.[a-z0-9]{2,4}$/i, '');
+                const line = f.line;
+                const big = line ? (line.fullText || '').slice(0, 10) : (title || '一路顺风');
+                const chibi = ctx.chibi?.('happy');
+                paint(String(title).slice(0, 14), big, chibi?.ready ? chibi.img : null);
+                // 前 2.6 秒从上方飘落，之后静止，镜头慢慢推近
+                const fall = prog(lt, 0, 2.6, ease.outCubic);
+                const push = prog(lt, 2.6, dur, ease.inOutSine);
+                camera.aspect = W / H; camera.updateProjectionMatrix();
+                camera.position.set(-0.6 + push * 0.5, 6.2 - push * 1.6, 5.2 - push * 1.4);
+                camera.lookAt(0.3, 0, 0.2);
+                paper.rotation.set(-Math.PI / 2 + (1 - fall) * 1.1, Math.sin(lt * 2.2) * (1 - fall) * 0.5, -0.35 + (1 - fall) * 0.9 + push * 0.2);
+                paper.position.set(0.6 + (1 - fall) * 1.5, 0.04 + (1 - fall) * 4.5, 0.2 - (1 - fall) * 2);
+                paperMat.uniforms.uCurl.value = 0.3 + (1 - fall) * 1.2 + Math.sin(t * 1.3) * 0.04;
+                shadow.position.set(paper.position.x + 0.12, 0.004, paper.position.z + 0.12);
+                shadow.rotation.z = paper.rotation.z;
+                shadowMat.opacity = 0.35 * fall;
+                deskMat.uniforms.uT.value = t;
+                eng.render3d(scene, camera, out);
+                const [la, lb] = eng.layers;
+                const a = la.clear();
+                const b = lb.clear();
+                // 飘着的粉色光点
+                PETALS.forEach((q) => {
+                    const x = ((q.x + Math.sin(t * 0.3 + q.ph) * 0.02) % 1) * W, y = ((q.y + t * q.v) % 1) * H;
+                    const g = b.createRadialGradient(x, y, 0, x, y, q.s * 3); g.addColorStop(0, 'rgba(255,190,210,0.8)'); g.addColorStop(1, 'rgba(255,120,170,0)');
+                    b.fillStyle = g; b.beginPath(); b.arc(x, y, q.s * 3, 0, Math.PI * 2); b.fill();
+                });
+                // 左上衬线字
+                const k = prog(lt, 1.2, 2.4);
+                a.save(); a.globalAlpha = k * (1 - prog(lt, dur - 1.2, dur));
+                a.font = font('serif', Math.round(H * 0.04), 400, 'italic'); a.fillStyle = rgba('bone', 0.92);
+                a.fillText('Bon voyage.', W * 0.06, H * 0.26);
+                a.fillStyle = rgba('pink', 0.95);
+                const sub = line ? (translationOf(line) || 'Until the snow returns.') : 'Until the snow returns.';
+                a.fillText(fitStr(a, sub, W * 0.42), W * 0.06, H * 0.31);
+                a.font = font('sans', 13, 500); a.fillStyle = rgba('bone', 0.6);
+                a.fillText(`${title}  ·  星途志愿单`, W * 0.06, H * 0.35);
+                a.restore();
+                eng.comp(la.upload(), out);
+                eng.comp(lb.upload(), out, { mode: 'add', gain: 1.2 });
+                return { bloom: 0.25, halation: 0.05, vignette: 0.75, threshold: 1.0, grain: 0.06, ca: 0.08 };
+            }
+        };
+    });
 
     void lerp; void P;
 })(window);

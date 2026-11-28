@@ -296,7 +296,7 @@ void main() {
                 const tx = W * 0.56, maxW = W * 0.38;
                 const k1 = prog(lt, 1.0, 2.0);
                 hud.label(a, `PLATE 01  //  ${String(f.track.album || 'SINGLE').toUpperCase().slice(0, 30)}  //  VCP MUSIC VIDEO`, tx, H * 0.3, { size: 10, colour: rgba('bone', 0.45 * k1) });
-                const title = f.track.title || '未命名';
+                const title = String(f.track.title || '未命名').replace(/\.[a-z0-9]{2,4}$/i, '');
                 a.save();
                 a.globalAlpha = k1;
                 const size = fit(a, title, 'serif', 700, maxW, 72, 30);
