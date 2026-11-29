@@ -205,7 +205,7 @@ void main() {
     /* ───────────── 黑洞 blackhole（吸积盘 + 光子环 + 歌词绕着盘转） ───────────── */
 
     P.register('blackhole', (ctx) => {
-        let ringSung = null;
+        let ringGlyph = { key: '', map: new Map() }, ringSung = null;
         const { eng } = ctx;
         const T = eng.T;
         const pass = new eng.Pass(`
@@ -312,8 +312,21 @@ void main() {
                         ringSung = { line, upper, at };
                     }
                     const sungAt = (gj) => { const v = ringSung.at[gj % unit.length]; return v === undefined ? Infinity : v; };
-                    b.font = font('display', size, 900);
-                    b.textAlign = 'center';
+                    // 环上的字先画成小图（每个字两种颜色各一张），之后每帧只贴图：大号中文逐字 fillText 是这一镜最贵的部分
+                    const kScale = Math.round(Math.hypot(b.getTransform().a, b.getTransform().b) * 4) / 4 || 1;
+                    if (ringGlyph.key !== `${size}|${kScale}`) ringGlyph = { key: `${size}|${kScale}`, map: new Map() };
+                    const sprite = (g, on) => {
+                        const id = `${g}|${on}`;
+                        let c = ringGlyph.map.get(id);
+                        if (!c) {
+                            const wd = mw(g), pad = Math.ceil(size * 0.15);
+                            c = document.createElement('canvas'); c.w = wd + pad * 2; c.h = size * 1.4; c.width = Math.ceil(c.w * kScale); c.height = Math.ceil(c.h * kScale); c.ox = c.w / 2; c.oy = size * 1.05 - size * 0.35;
+                            const x = c.getContext('2d'); x.scale(kScale, kScale); x.font = font('display', size, 900); x.textAlign = 'center';
+                            x.fillStyle = on ? '#ffd9a6' : '#ffb070'; x.fillText(g, c.w / 2, size * 1.05);
+                            ringGlyph.map.set(id, c);
+                        }
+                        return c;
+                    };
                     gs.forEach((g, gi) => {
                         const wd = mw(g) * scale;
                         // 角度往回走：洞前那半圈从左往右读
@@ -331,9 +344,9 @@ void main() {
                         c.translate(x, y);
                         c.rotate(Math.atan2(Math.cos(th) * rr * sq, -Math.sin(th) * rr) + tilt + Math.PI);
                         c.scale(scale, scale * (0.45 + 0.35 * Math.abs(Math.sin(th))));
-                        c.globalAlpha = k * depth;
-                        c.fillStyle = on > 0 ? rgba('#ffd9a6', 0.35 + 0.65 * on) : rgba('#ffb070', 0.22);
-                        c.fillText(g, 0, size * 0.35);
+                        c.globalAlpha = k * depth * (on > 0 ? 0.35 + 0.65 * on : 0.22);
+                        const sp = sprite(g, on > 0);
+                        c.drawImage(sp, -sp.ox, -sp.oy, sp.w, sp.h);
                         c.restore();
                     });
                 }
