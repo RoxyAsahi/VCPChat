@@ -676,8 +676,9 @@ void main() {
                     let acc = 0, cut = big.length;
                     for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot / 2) { cut = i; break; } }
                     const rows = [big.slice(0, cut), big.slice(cut)].filter(r => r.length);
-                    const size = P.util.rowsFit(a, rows, W * 0.62, H * 0.11, 'display', upper);
-                    const y0 = H * 0.16;
+                    // 字整块收在人物头顶上方（宽屏下也不压到头），翻译紧跟在字下面、不落到播放条里
+                    const size = P.util.rowsFit(a, rows, W * 0.62, H * 0.085, 'display', upper);
+                    const y0 = H * 0.115;
                     if (pre) { a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('bone', 0.85); a.textAlign = 'center'; a.fillText(fitStr(a, pre, W * 0.6), W / 2, y0); a.textAlign = 'left'; }
                     const cols = ['bone', 'gold'];
                     rows.forEach((r, i) => {
@@ -686,7 +687,7 @@ void main() {
                         P.util.typeWords(a, r, t, W / 2 - wsum / 2, y0 + 18 + size * (0.9 + i), { size, fill: rgba(cols[i], 1), outline: rgba(cols[i], 0.5), upper });
                     });
                     const tr = translationOf(line);
-                    if (tr) { a.font = font('sans', 16, 500); a.fillStyle = rgba('bone', 0.55); a.textAlign = 'center'; a.fillText(fitStr(a, tr, W * 0.5), W / 2, H * 0.95); a.textAlign = 'left'; }
+                    if (tr) { a.font = font('sans', 16, 500); a.fillStyle = rgba('bone', 0.55); a.textAlign = 'center'; a.fillText(fitStr(a, tr, W * 0.5), W / 2, y0 + 18 + size * (rows.length + 0.35)); a.textAlign = 'left'; }
                 } else {
                     // 片尾字卡：细框里 FIN. / 曲名 / 歌手 / 一条细线
                     const kk = prog(lt, 0.5, 2.0, ease.outCubic);
