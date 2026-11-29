@@ -833,6 +833,23 @@ void main() {
                 // 脚下一团粉光
                 const g = b.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, 40); g.addColorStop(0, rgba('bone', 0.9)); g.addColorStop(0.3, rgba('pink', 0.6)); g.addColorStop(1, rgba('pink', 0));
                 b.fillStyle = g; b.beginPath(); b.arc(pos.x, pos.y, 40, 0, Math.PI * 2); b.fill();
+                // 每一步踩在带子上溅起几粒粉白火星，往后上方飞、落下、熄灭（步点跟着身体起伏：sin(6t) 过零）
+                {
+                    b.save(); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over'; b.filter = 'none'; b.shadowBlur = 0;
+                    const dur = Math.max(3, f.entry.end - f.entry.start), step = Math.PI / 6, n0 = Math.floor(t / step);
+                    for (let n = n0; n > n0 - 4; n -= 1) {
+                        const tc = n * step, age = t - tc, lc = lt - age;
+                        if (lc < 0.3 || age > 0.9) continue;
+                        const p0 = along(0.66 - prog(lc, 0, dur) * 0.18), R = P.util.rng(n * 13 + 7);
+                        if (age < 0.18) { const fl = b.createRadialGradient(p0.x, p0.y, 0, p0.x, p0.y, 26); fl.addColorStop(0, rgba('bone', 0.7 * (1 - age / 0.18))); fl.addColorStop(1, rgba('pink', 0)); b.fillStyle = fl; b.beginPath(); b.arc(p0.x, p0.y, 26, 0, Math.PI * 2); b.fill(); }
+                        for (let i = 0; i < 9; i += 1) {
+                            const vx = 60 + 120 * R(), vy = -(50 + 110 * R()), q = age / 0.9;
+                            const x = p0.x + vx * age, y = p0.y + vy * age + 260 * age * age, r = 1.8 + 2.2 * R();
+                            b.fillStyle = rgba(R() < 0.5 ? 'pink' : 'bone', (1 - q * q) * 0.95); b.beginPath(); b.arc(x, y, r * (1 - q * 0.5), 0, Math.PI * 2); b.fill();
+                        }
+                    }
+                    b.restore();
+                }
                 // 歌词沿带子下方弯着排：唱到的词粉色放大，没唱的灰
                 const line = f.line;
                 if (line) {
