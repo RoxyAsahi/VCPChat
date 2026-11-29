@@ -24,7 +24,8 @@
             const canvas = document.createElement('canvas');
             canvas.width = CW; canvas.height = CH;
             const tex = new T.CanvasTexture(canvas);
-            tex.colorSpace = T.SRGBColorSpace;
+            // 普通 RGBA8、着色器里解 sRGB：唱的时候这格每帧重画重传，sRGB 格式会走「读回内存再上传」的慢路
+            tex.colorSpace = T.NoColorSpace ?? '';
             tex.premultiplyAlpha = true;
             tex.generateMipmaps = false;
             tex.minFilter = T.LinearFilter;
@@ -35,7 +36,8 @@
                 vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
                 fragmentShader: `
 uniform sampler2D tMap; uniform float uGain; uniform float uFade; varying vec2 vUv;
-void main() { vec4 c = texture2D(tMap, vUv); gl_FragColor = vec4(c.rgb * uGain, c.a) * uFade; }`
+vec3 srgbDecode(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+void main() { vec4 c = texture2D(tMap, vUv); c.rgb = srgbDecode(c.rgb); gl_FragColor = vec4(c.rgb * uGain, c.a) * uFade; }`
             });
             const geo = new T.PlaneGeometry(3.2, 3.2 * CH / CW);
             const mesh = new T.Mesh(geo, mat);

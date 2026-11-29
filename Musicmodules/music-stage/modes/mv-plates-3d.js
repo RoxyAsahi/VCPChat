@@ -204,6 +204,7 @@ void main() {
     /* ───────────── 黑洞 blackhole（吸积盘 + 光子环 + 歌词绕着盘转） ───────────── */
 
     P.register('blackhole', (ctx) => {
+        let ringSung = null;
         const { eng } = ctx;
         const T = eng.T;
         const pass = new eng.Pass(`
@@ -289,7 +290,10 @@ void main() {
                     const rr = R * 1.62, sq = 0.2;
                     const size = Math.round(R * 0.2);
                     a.font = font('display', size, 900);
-                    const unitW = unit.reduce((m, g) => m + a.measureText(g).width, 0);
+                    // 每个字形只量一次（整圈是同一句重复，逐字 measureText 每帧要上百次）
+                    const wOf = new Map();
+                    const mw = (g) => { let v = wOf.get(g); if (v === undefined) { v = a.measureText(g).width; wOf.set(g, v); } return v; };
+                    const unitW = unit.reduce((m, g) => m + mw(g), 0);
                     const circ = Math.PI * 2 * rr;
                     // 一句不够绕一圈就重复，绕满整圈
                     const reps = Math.max(1, Math.floor(circ / Math.max(1, unitW)));
@@ -297,18 +301,20 @@ void main() {
                     const scale = circ / (unitW * reps);
                     let acc = 0;
                     const ct = Math.cos(tilt), st = Math.sin(tilt);
-                    const sungAt = (gj) => {
-                        const gi = gj % unit.length;
-                        let idx = 0;
+                    // 每个字形什么时候唱到：一句算一次，缓存在这一句上
+                    if (ringSung?.line !== line || ringSung.upper !== upper) {
+                        const at = [];
                         for (const w of words) {
                             const n = E.graphemes(display(w.text, upper)).length;
-                            if (gi < idx + n) return w.start + (w.end - w.start) * ((gi - idx) / Math.max(1, n));
-                            idx += n;
+                            for (let i = 0; i < n; i += 1) at.push(w.start + (w.end - w.start) * (i / Math.max(1, n)));
                         }
-                        return Infinity;
-                    };
+                        ringSung = { line, upper, at };
+                    }
+                    const sungAt = (gj) => { const v = ringSung.at[gj % unit.length]; return v === undefined ? Infinity : v; };
+                    b.font = font('display', size, 900);
+                    b.textAlign = 'center';
                     gs.forEach((g, gi) => {
-                        const wd = a.measureText(g).width * scale;
+                        const wd = mw(g) * scale;
                         // 角度往回走：洞前那半圈从左往右读
                         const th = t * 0.22 - (acc + wd / 2) / rr + Math.PI * 0.5;
                         acc += wd;
@@ -324,8 +330,6 @@ void main() {
                         c.translate(x, y);
                         c.rotate(Math.atan2(Math.cos(th) * rr * sq, -Math.sin(th) * rr) + tilt + Math.PI);
                         c.scale(scale, scale * (0.45 + 0.35 * Math.abs(Math.sin(th))));
-                        c.font = font('display', size, 900);
-                        c.textAlign = 'center';
                         c.globalAlpha = k * depth;
                         c.fillStyle = on > 0 ? rgba('#ffd9a6', 0.35 + 0.65 * on) : rgba('#ffb070', 0.22);
                         c.fillText(g, 0, size * 0.35);
