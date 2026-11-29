@@ -733,7 +733,7 @@ void main() {
                     if (v === 0) {
                         // 小号大写字 + 粉色衬线斜体关键词，居中在环的上方
                         a.textAlign = 'center';
-                        a.font = font('mono', 12, 700); a.fillStyle = rgba('bone', 0.85);
+                        a.font = upper ? font('mono', 12, 700) : font('sans', Math.round(H * 0.034), 600); a.fillStyle = rgba('bone', 0.85);
                         if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), W / 2, H * 0.15);
                         const kt = big.map(w => w.text).join('').trim();
                         const size = fit(a, kt, 'serif', 400, W * 0.56, H * 0.12, 28, 'italic');
