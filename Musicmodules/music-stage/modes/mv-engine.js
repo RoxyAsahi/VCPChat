@@ -776,6 +776,19 @@ void main() {
         }
         a.restore();
     };
+    // 冬夜呼气：每三秒多从 (mx, my) 呵出一小团白气，往前上方飘散（画在叠加层）
+    const breath = (b, mx, my, h, t) => {
+        const ph = (t % 3.4) / 1.9;
+        if (ph >= 1) return;
+        for (let i = 0; i < 4; i += 1) {
+            const q = clamp(ph * 1.25 - i * 0.08);
+            if (q <= 0) continue;
+            const px = mx + q * h * (0.05 + i * 0.012), py = my - q * h * (0.012 + i * 0.006) + Math.sin(q * 5 + i) * 3, r = h * (0.008 + q * (0.03 + i * 0.006));
+            const al = Math.sin(Math.min(1, q * 1.4) * Math.PI) * 0.3 * (1 - i * 0.18);
+            const g = b.createRadialGradient(px, py, 0, px, py, r); g.addColorStop(0, `rgba(240,244,250,${al})`); g.addColorStop(1, 'rgba(240,244,250,0)');
+            b.fillStyle = g; b.beginPath(); b.arc(px, py, r, 0, Math.PI * 2); b.fill();
+        }
+    };
     const liveDraw = (g, img, x, y, w, h, amp = 1) => {
         if (!(amp > 0)) { g.drawImage(img, x, y, w, h); return; }
         const br = 0.004 * Math.sin(live.t * 1.5) * amp;
@@ -1129,6 +1142,6 @@ void main() {
         createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
         clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
         graphemes, isLatin, readable, wordsOf, fit, wrap,
-        lineArt, inkArt, lineCrop, tracePaths, revealCel, live, liveDraw, blink, eyesFor, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
+        lineArt, inkArt, lineCrop, tracePaths, revealCel, live, liveDraw, blink, eyesFor, breath, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
     });
 })(window);

@@ -746,6 +746,8 @@ void main() {
                         const g = b.createRadialGradient(sx, sy, 0, sx, sy, 40 * tw);
                         g.addColorStop(0, rgba('bone', 0.9)); g.addColorStop(0.25, rgba('cyan', 0.45)); g.addColorStop(1, rgba('cyan', 0));
                         b.fillStyle = g; b.beginPath(); b.arc(sx, sy, 40 * tw, 0, Math.PI * 2); b.fill();
+                        // 冬夜呼气：嘴边（约 0.83, 0.495）
+                        E.breath(b, x + w * (0.83 - box[0]) / (box[2] - box[0]), y + h * (0.495 - box[1]) / (box[3] - box[1]), h, t);
                         if (hands?.ready) {
                             // 一只手从右边伸进来，指尖慢慢靠近鼻尖那片雪，停在差一点的地方（取手的插画右半边）
                             const im = hands.img, cx0 = im.width * 0.5, cw = im.width * 0.5, ch = im.height * 0.5, cy0 = im.height * 0.25;
