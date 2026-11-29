@@ -249,6 +249,14 @@
         let portraitN = 0;
         entries.forEach((e) => { if (e.plate === 'portrait' && !e.scripted) { e.variant = portraitN % 2; portraitN += 1; } });
 
+        // 前奏太短（一开口就唱）：片头卡来不及描线，就去掉它，让开场第一镜的人物也一笔笔描出来再上色
+        if (entries.length > 1 && entries[0].plate === INTRO && entries[0].end - entries[0].start < 7 && !entries[1].scripted) {
+            entries.shift();
+            const e0 = entries[0];
+            if (!['portrait', 'snowtouch'].includes(e0.plate) && !(e0.plate === 'kinetic' && e0.variant === 1)) { e0.plate = 'portrait'; e0.variant = 0; }
+            e0.reveal = true;
+        }
+
         // 首尾相接，不留缝
         for (let i = 1; i < entries.length; i += 1) entries[i].start = entries[i - 1].end;
         if (entries.length) { entries[0].start = 0; entries[entries.length - 1].end = Math.max(entries[entries.length - 1].end, duration); }

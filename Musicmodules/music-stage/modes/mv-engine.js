@@ -327,7 +327,7 @@ void main() {
     vec2 d = uv - 0.5;
     vec3 col;
     if (ca > 0.001) {
-        vec2 o = d * ca * 0.01;
+        vec2 o = d * ca * 0.006;
         col = vec3(texture2D(tScene, uv + o).r, texture2D(tScene, uv).g, texture2D(tScene, uv - o).b);
     } else col = texture2D(tScene, uv).rgb;
     // 失焦进：一圈 8 个采样
@@ -361,7 +361,7 @@ void main() {
     vec2 gp = floor(gl_FragCoord.xy / max(1.0, uScale * 0.9));
     float g = hash12(gp + vec2(uFrame * 7.13, uFrame * 3.7)) - 0.5;
     float lum = dot(col, vec3(0.3, 0.6, 0.1));
-    col += g * uGrain * 0.09 * (0.35 + 0.65 * (1.0 - abs(lum - 0.45) * 1.6));
+    col += g * uGrain * 0.05 * (0.35 + 0.65 * (1.0 - abs(lum - 0.45) * 1.6));
     col += (hash12(gl_FragCoord.xy + uFrame) - 0.5) / 255.0;
     gl_FragColor = vec4(col, 1.0);
 }`, {
@@ -631,7 +631,7 @@ void main() {
 
     // 让插画局部动起来：把头发（棕色块）拆成单独一层，按横条切开画，越往下的发尾左右飘得越多；
     // 身体不动，只带一点呼吸起伏。live.t 由管理器每帧写入；amp=0 就是原来的静态画法
-    const live = { t: 0, power: 0 };
+    const live = { t: 0, power: 0, reveal: null };
     const splits = new WeakMap();
     const splitHair = (img) => {
         if (splits.has(img)) return splits.get(img);
@@ -660,8 +660,19 @@ void main() {
                 return t2;
             };
             m = pass(pass(m, 0), 1);
+            // 贴着身体（脸、衣服）的那部分头发在身体层里也留一份不动的底，发丝飘开时露出来的是头发而不是黑缝；
+            // 外沿靠背景的发尾不留，免得出现重影（在 1/4 分辨率上做膨胀，省时间）
+            const q = 4, qw = Math.ceil(w / q), qh = Math.ceil(h / q), near = new Uint8Array(qw * qh);
+            for (let y = 0; y < h; y += q) for (let x = 0; x < w; x += q) { const j = y * w + x; if (!m[j] && d[j * 4 + 3] > 128) near[(y / q) * qw + x / q] = 1; }
+            const RQ = Math.max(2, Math.round(w * 0.035 / q)), nb = new Uint8Array(qw * qh), nc = new Uint8Array(qw * qh);
+            for (let y = 0; y < qh; y += 1) for (let x = 0; x < qw; x += 1) { let v = 0; for (let k = -RQ; k <= RQ && !v; k += 1) { const xx = x + k; if (xx >= 0 && xx < qw && near[y * qw + xx]) v = 1; } nb[y * qw + x] = v; }
+            for (let y = 0; y < qh; y += 1) for (let x = 0; x < qw; x += 1) { let v = 0; for (let k = -RQ; k <= RQ && !v; k += 1) { const yy = y + k; if (yy >= 0 && yy < qh && nb[yy * qw + x]) v = 1; } nc[y * qw + x] = v; }
             for (let i = 0, j = 0; i < d.length; i += 4, j += 1) {
-                if (m[j] && d[i + 3] > 8) { o[i] = d[i]; o[i + 1] = d[i + 1]; o[i + 2] = d[i + 2]; o[i + 3] = d[i + 3]; d[i + 3] = 0; n += 1; }
+                if (m[j] && d[i + 3] > 8) {
+                    o[i] = d[i]; o[i + 1] = d[i + 1]; o[i + 2] = d[i + 2]; o[i + 3] = d[i + 3]; n += 1;
+                    const x = j % w, y = (j - x) / w;
+                    if (!nc[Math.floor(y / q) * qw + Math.floor(x / q)]) d[i + 3] = 0;
+                }
             }
             if (n > w * h * 0.02) {
                 gb.putImageData(src, 0, 0);
@@ -673,11 +684,11 @@ void main() {
         return out;
     };
     const strips = (g, img, x, y, w, h, amp, from) => {
-        const t = live.t, N = 28, iw = img.width, ih = img.height;
+        const t = live.t, N = 48, iw = img.width, ih = img.height;
         for (let i = 0; i < N; i += 1) {
             const v = (i + 0.5) / N;
-            const k = Math.pow(Math.max(0, (v - from) / (1 - from)), 1.3);
-            const dx = (Math.sin(t * 1.4 - v * 4.2) * 0.02 + Math.sin(t * 0.73 - v * 2.3 + 1.3) * 0.01) * w * k * amp * (1 + live.power * 0.5);
+            const k = Math.pow(Math.max(0, (v - from) / (1 - from)), 1.6);
+            const dx = (Math.sin(t * 1.4 - v * 4.2) * 0.016 + Math.sin(t * 0.73 - v * 2.3 + 1.3) * 0.008) * w * k * amp * (1 + live.power * 0.5);
             g.drawImage(img, 0, i * ih / N, iw, ih / N + 1, x + dx, y + i * h / N, w, h / N + 1.2);
         }
     };
@@ -688,7 +699,55 @@ void main() {
         const sp = splitHair(img);
         if (!sp) { strips(g, img, x, Y2, w, H2, amp * 0.35, 0.3); return; }
         g.drawImage(sp.body, x, Y2, w, H2);
-        strips(g, sp.hair, x, Y2, w, H2, amp, 0.18);
+        strips(g, sp.hair, x, Y2, w, H2, amp, 0.42);
+    };
+
+    // 逐笔描线再上色：先按笔画把线稿一笔笔画出来（笔尖带亮点），再把 plain() 画好的平涂从上往下用软边推出来，线最后退掉。
+    // 片头和「前奏太短」时开场的第一镜都用它
+    let offs = null;
+    const revealCel = (a, b, art, x, y, w, h, draw, fill, plain, { label = true } = {}) => {
+        if (!art.trace) art.trace = tracePaths(lineArt(art.canvas, { height: 700 }), { height: 420 });
+        const tr = art.trace;
+        let pen = null, done = 0;
+        if (fill < 1) {
+            const pass = (lw, col) => {
+                b.strokeStyle = col; b.lineWidth = lw; b.lineJoin = 'round'; b.lineCap = 'round'; b.beginPath();
+                let rem = draw * tr.total; done = 0;
+                for (let i = 0; i < tr.paths.length && rem > 0; i += 1) {
+                    const q = tr.paths[i];
+                    b.moveTo(x + q[0] * w, y + q[1] * h);
+                    for (let j = 2; j < q.length && rem > 0; j += 2) {
+                        const sl = Math.hypot((q[j] - q[j - 2]) * tr.tw, (q[j + 1] - q[j - 1]) * tr.th), u = Math.min(1, rem / Math.max(1e-6, sl));
+                        pen = [x + (q[j - 2] + (q[j] - q[j - 2]) * u) * w, y + (q[j - 1] + (q[j + 1] - q[j - 1]) * u) * h];
+                        b.lineTo(pen[0], pen[1]); rem -= sl;
+                    }
+                    if (rem > 0) done = i + 1;
+                }
+                b.stroke();
+            };
+            const k = 1 - fill * 0.85;
+            pass(4.2, `rgba(65,226,255,${0.16 * k})`); pass(1.5, `rgba(110,232,255,${0.95 * k})`);
+            if (pen && draw < 1) {
+                const pg = b.createRadialGradient(pen[0], pen[1], 0, pen[0], pen[1], 18); pg.addColorStop(0, 'rgba(255,255,255,1)'); pg.addColorStop(0.3, 'rgba(255,90,155,0.85)'); pg.addColorStop(1, 'rgba(255,90,155,0)');
+                b.fillStyle = pg; b.beginPath(); b.arc(pen[0], pen[1], 18, 0, Math.PI * 2); b.fill();
+            }
+            if (label) {
+                hud.label(a, `[portrait][style=NV-01, layers=${tr.paths.length}]`, x + 12, y + 14, { size: 10, colour: 'rgba(65,226,255,0.75)' });
+                hud.label(a, `trace :: ${done}/${tr.paths.length} strokes  //  fill ${Math.round(fill * 100)}%`, x + 12, y + 28, { size: 10, colour: 'rgba(65,226,255,0.55)' });
+            }
+        }
+        if (fill <= 0) return;
+        if (fill >= 1) { plain(a, b); return; }
+        const oc = offs || (offs = [document.createElement('canvas'), document.createElement('canvas')]);
+        const W = a.canvas.width, H = a.canvas.height;
+        const ox = oc.map((cv) => { if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(a.getTransform()); return g; });
+        plain(ox[0], ox[1]);
+        const band = h * 0.22, yF = y - band + (h + band * 2) * fill;
+        ox.forEach((g, i) => {
+            const gr = g.createLinearGradient(0, yF - band, 0, yF); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+            g.globalCompositeOperation = 'destination-in'; g.fillStyle = gr; g.fillRect(-1e4, -1e4, 2e4, 2e4); g.globalCompositeOperation = 'source-over';
+            const dst = i ? b : a; dst.save(); dst.setTransform(1, 0, 0, 1, 0, 0); dst.drawImage(oc[i], 0, 0); dst.restore();
+        });
     };
 
     // 边缘磨平：模糊几遍再收成硬边（像剪纸一样干净，发丝缝里的碎点被并掉）
@@ -716,11 +775,45 @@ void main() {
 
     // 平涂：把立绘压成十几块干净的色块（k-means 取色 + 3×3 众数滤掉碎点），像动画赛璐珞那样只剩 2–3 阶明暗。
     // 返回 { canvas（平涂）、glow（同形状的白色，给外发光用）、w、h }
-    const celArt = (img, { crop = [0, 0, 1, 1], height = 900, colours = 18, lift = 0.06, sat = 1.32, contrast = 1.1 } = {}) => {
+    const celArt = (img, { crop = [0, 0, 1, 1], height = 900, colours = 18, lift = 0.06, sat = 1.32, contrast = 1.1, clean = false } = {}) => {
         const read = readCrop(img, crop, height);
         const { c, g, w, h, src } = read;
         const alpha = smoothAlpha(read.alpha, w, h, 1);
         const n = w * h;
+        if (clean) {
+            // 专门画好的平涂插画：不再做 k-means 减色（会把细微过渡压成碎点），只做保边去噪 + 磨边
+            let cur = new Float32Array(n * 3);
+            for (let i = 0; i < n; i += 1) { cur[i * 3] = src[i * 4]; cur[i * 3 + 1] = src[i * 4 + 1]; cur[i * 3 + 2] = src[i * 4 + 2]; }
+            const T2 = 26 * 26;
+            for (let pass = 0; pass < 3; pass += 1) {
+                const nx = new Float32Array(n * 3);
+                for (let y = 0; y < h; y += 1) {
+                    for (let x = 0; x < w; x += 1) {
+                        const i = y * w + x, r0 = cur[i * 3], g0 = cur[i * 3 + 1], b0 = cur[i * 3 + 2];
+                        let sr = 0, sg = 0, sb = 0, sw = 0;
+                        for (let dy = -1; dy <= 1; dy += 1) {
+                            const yy = y + dy; if (yy < 0 || yy >= h) continue;
+                            for (let dx = -1; dx <= 1; dx += 1) {
+                                const xx = x + dx; if (xx < 0 || xx >= w) continue;
+                                const j = (yy * w + xx) * 3, dr = cur[j] - r0, dg = cur[j + 1] - g0, db = cur[j + 2] - b0;
+                                if (dr * dr + dg * dg + db * db > T2 || alpha[yy * w + xx] < 0.5) continue;
+                                sr += cur[j]; sg += cur[j + 1]; sb += cur[j + 2]; sw += 1;
+                            }
+                        }
+                        if (sw) { nx[i * 3] = sr / sw; nx[i * 3 + 1] = sg / sw; nx[i * 3 + 2] = sb / sw; } else { nx[i * 3] = r0; nx[i * 3 + 1] = g0; nx[i * 3 + 2] = b0; }
+                    }
+                }
+                cur = nx;
+            }
+            const out = g.createImageData(w, h), d = out.data;
+            for (let i = 0; i < n; i += 1) {
+                const k = i * 4, r = cur[i * 3], gg = cur[i * 3 + 1], b = cur[i * 3 + 2], l = 0.3 * r + 0.59 * gg + 0.11 * b;
+                const f = v => Math.min(255, Math.max(0, l + (v - l) * 1.06));
+                d[k] = f(r); d[k + 1] = f(gg); d[k + 2] = f(b); d[k + 3] = alpha[i] < 0.04 ? 0 : Math.round(alpha[i] * 255);
+            }
+            g.putImageData(out, 0, 0);
+            return haloOf(c, w, h);
+        }
         // 取样做 k-means（RGB，按亮度加权一点）
         const R = rng(7);
         const sample = [];
@@ -783,6 +876,9 @@ void main() {
             d[k] = p[0]; d[k + 1] = p[1]; d[k + 2] = p[2]; d[k + 3] = Math.round(alpha[i] * 255);
         }
         g.putImageData(out, 0, 0);
+        return haloOf(c, w, h);
+    };
+    const haloOf = (c, w, h) => {
         // 发光用的白色同形
         const gc = document.createElement('canvas');
         gc.width = w; gc.height = h;
@@ -886,6 +982,6 @@ void main() {
         createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
         clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
         graphemes, isLatin, readable, wordsOf, fit, wrap,
-        lineArt, tracePaths, live, liveDraw, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
+        lineArt, tracePaths, revealCel, live, liveDraw, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
     });
 })(window);

@@ -250,7 +250,12 @@
             let post = {};
             try {
                 const E = global.MusicStageMvEngine;
-                if (E?.live) { E.live.t = f.t; E.live.power = f.audio?.power || 0; }
+                if (E?.live) {
+                    E.live.t = f.t; E.live.power = f.audio?.power || 0;
+                    // 开场第一镜要描线（前奏太短时）：前 60% 描线，后面从上往下上色
+                    const D = Math.min(9, Math.max(3, (entry.end - entry.start) * 0.85)), sm = v => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
+                    E.live.reveal = entry.reveal ? { draw: sm((f.lt - 0.2) / (D * 0.6)), fill: sm((f.lt - D * 0.55) / (D * 0.45)) } : null;
+                }
                 if (plate) post = plate.render(f, eng.hdr) || {};
                 else eng.clear(eng.hdr, [0.01, 0.01, 0.02]);
             } catch (error) {
