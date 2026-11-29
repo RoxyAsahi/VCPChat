@@ -427,8 +427,8 @@ void main() {
                         const size = rowsFit(a, rows, W * 0.5, H * (upper ? 0.13 : 0.12), 'display', upper);
                         const tx = W * 0.07, ty = H * 0.48;
                         hud.label(a, f.entry.kind === 'chorus' ? 'NOW FLYING' : 'NOW PLAYING', tx + 4, ty - size * 1.05, { size: 11, colour: rgba('bone', 0.6), weight: 600 });
-                        typeWords(a, rows[0], t, tx, ty, { size, upper, fill: rgba('bone', 1), outline: rgba('bone', 0.3) });
-                        if (rows[1].length) typeWords(a, rows[1], t, tx, ty + size * 0.98, { size, upper, fill: rgba('cyan', 1), outline: rgba('cyan', 0.3) });
+                        typeWords(a, rows[0], t, tx, ty, { size, upper, fill: rgba('bone', 1), outline: rgba('bone', 0.45) });
+                        if (rows[1].length) typeWords(a, rows[1], t, tx, ty + size * 0.98, { size, upper, fill: rgba('cyan', 1), outline: rgba('cyan', 0.5) });
                         hud.label(a, `L.${String(line.index + 1).padStart(3, '0')}  //  ${hud.timecode(line.startTime)}  //  SIGNAL ${(80 + f.audio.power * 20).toFixed(1)}`, tx + 4, ty + size * (rows[1].length ? 1.98 : 1) + 18, { size: 10, colour: rgba('bone', 0.4) });
                     }
                 } else {
@@ -461,7 +461,7 @@ void main() {
                         const size = rowsFit(a, rows, W * 0.37, H * (upper ? 0.09 : 0.1), 'display', upper);
                         const cols = [['bone', 1], ['cyan', 1], ['pink', 1]];
                         hud.label(a, 'OPTICAL LOCK ENGAGED  //  HOLD THIS LINE', tx, H * 0.5 - size * rows.length * 0.55 - 14, { size: 10, colour: rgba('bone', 0.5) });
-                        rows.forEach((r, i) => typeWords(a, r, t, tx, H * 0.5 - size * rows.length * 0.55 + size * (i + 0.95), { size, upper, fill: rgba(cols[i][0], 1), outline: rgba(cols[i][0], 0.28) }));
+                        rows.forEach((r, i) => typeWords(a, r, t, tx, H * 0.5 - size * rows.length * 0.55 + size * (i + 0.95), { size, upper, fill: rgba(cols[i][0], 1), outline: rgba(cols[i][0], 0.48) }));
                         hud.label(a, `DEPARTURE ANGLE  ${(line.index * 7.3 % 90).toFixed(1)}°   //   GAZE ${(100 - f.p * 100).toFixed(0)}%`, tx, H * 0.5 + size * rows.length * 0.5 + 24, { size: 10, colour: rgba('pink', 0.7) });
                     }
                 }
