@@ -24,7 +24,7 @@
     P.register('starroad', (ctx) => {
         const { eng } = ctx;
         const bg = new eng.Pass(`
-uniform float uT; uniform vec2 uFlare; uniform float uFlareK; uniform float uRoll;
+uniform float uT; uniform vec2 uFlare; uniform float uFlareK; uniform float uRoll; uniform float uSwell;
 void main() {
     vec2 res = uRes / uScale;
     // 镜头侧滚：整片星海绕画面中心转（原版 STARRY OCEAN 后半段画面歪过去）
@@ -52,14 +52,15 @@ void main() {
         col = mix(col, cloud, fade * 0.95);
     }
     // 远处的大光点（星）
-    float d = length((uv - uFlare) * vec2(res.x / res.y, 1.0));
+    float sw = 1.0 + uSwell * 2.2;
+    float d = length((uv - uFlare) * vec2(res.x / res.y, 1.0)) / sw;
     col += vec3(1.0, 0.82, 0.92) * (0.012 / (d * d + 0.0004)) * 0.02 * uFlareK;
     col += vec3(0.9, 0.5, 0.75) * exp(-d * 9.0) * 0.18 * uFlareK;
     // 四角星芒
-    vec2 q = (uv - uFlare) * vec2(res.x / res.y, 1.0);
+    vec2 q = (uv - uFlare) * vec2(res.x / res.y, 1.0) / sw;
     col += vec3(1.0, 0.85, 0.95) * (exp(-abs(q.y) * 500.0) * exp(-abs(q.x) * 7.0) + exp(-abs(q.x) * 500.0) * exp(-abs(q.y) * 9.0)) * 0.5 * uFlareK;
     gl_FragColor = vec4(col, 1.0);
-}`, { uT: { value: 0 }, uFlare: { value: new eng.T.Vector2(0.62, 0.3) }, uFlareK: { value: 1 }, uRoll: { value: 0 } });
+}`, { uT: { value: 0 }, uFlare: { value: new eng.T.Vector2(0.62, 0.3) }, uFlareK: { value: 1 }, uRoll: { value: 0 }, uSwell: { value: 0 } });
         const R = P.util.rng(77);
         const RAYS = Array.from({ length: 22 }, () => ({ a: -Math.PI * (0.02 + R() * 0.96), len: 0.25 + R() * 0.6, w: 0.6 + R() * 1.4, d: R() * 0.3 }));
         const SHARDS = Array.from({ length: 10 }, () => ({ a: -Math.PI * R(), r: 0.2 + R() * 0.5, s: 4 + R() * 8, rot: R() * 6 }));
@@ -74,7 +75,8 @@ void main() {
                 // 原版星芒是一大团菱形白光，整镜慢慢往左下沉向她，碰到时闪白、地面炸出青色射线
                 const sink = prog(lt, 0, Math.max(3, f.entry.end - f.entry.start) * 0.62, ease.inOutSine), flX = clamp(fx, 0.15, 0.85) - sink * 0.12, flY = 0.3 + sink * 0.26 + Math.sin(t * 0.3) * 0.02;
                 const roll = v === 1 ? 0 : prog(lt, Math.max(3, f.entry.end - f.entry.start) * 0.5, Math.max(3, f.entry.end - f.entry.start) * 0.88, ease.inOutSine) * 0.42;
-                bg.set({ uT: t, uFlare: new eng.T.Vector2(flX, flY), uFlareK: 1.3 + impact * 0.8, uRoll: roll }).render(out);
+                // 切镜前一秒多星芒越涨越大，一下撑满半屏再切（原版 STARRY OCEAN 收尾）
+                bg.set({ uT: t, uFlare: new eng.T.Vector2(flX, flY), uFlareK: 1.3 + impact * 0.8, uRoll: roll, uSwell: prog(lt, f.entry.end - f.entry.start - 1.8, f.entry.end - f.entry.start - 0.05, ease.inCubic) }).render(out);
                 // 星芒在屏幕上的实际位置（跟着侧滚转过去），小 Nova 要落进这里
                 const rdx = (flX - 0.5) * W, rdy = (flY - 0.5) * H, sx0 = W * 0.5 + Math.cos(roll) * rdx + Math.sin(roll) * rdy, sy0 = H * 0.5 - Math.sin(roll) * rdx + Math.cos(roll) * rdy;
                 const [la, lb] = eng.layers;

@@ -526,7 +526,7 @@ void main() {
                 const flare = 0.8 + f.audio.impact * 0.8 + Math.sin(t * 1.7) * 0.08 + prog(lt, 0, 0.6) * 0.2 + hit * 0.9;
                 // 后半镜头大幅横滚（原版云海这一镜云层整片斜过去）
                 const roll = -prog(lt, dur * 0.65, dur, ease.inOutSine) * 0.36;
-                bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare * 1.25, uDark: v === 1 ? 1 : prog(lt, 0.6, 2.4, ease.inOutSine) * 0.85, uRoll: roll }).render(out);
+                bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare * 1.25 * (1 + 1.6 * prog(lt, f.entry.end - f.entry.start - 1.8, f.entry.end - f.entry.start - 0.05, ease.inCubic)), uDark: v === 1 ? 1 : prog(lt, 0.6, 2.4, ease.inOutSine) * 0.85, uRoll: roll }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
