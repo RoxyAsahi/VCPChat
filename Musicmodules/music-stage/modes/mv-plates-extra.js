@@ -262,21 +262,24 @@ void main() {
                     }
                     y = y * 0.6 + Math.sin(u * 14 + t * 1.3) * 0.04;
                     // 没有频谱（静音或拿不到数据）时用一条缓慢呼吸的长正弦，别成一条死线
-                    if (!spec.length || f.audio.power < 0.02) y += Math.sin(u * 7 * Math.PI - t * 1.4) * 0.32 * (0.8 + 0.2 * Math.sin(t * 0.7));
+                    if (!spec.length || f.audio.power < 0.02) y += (Math.sin(u * 7 * Math.PI - t * 1.4) * 0.26 + Math.sin(u * 11.3 * Math.PI + t * 0.9 + 1.7) * 0.12 + Math.sin(u * 3.1 * Math.PI - t * 0.5) * 0.1) * (0.8 + 0.2 * Math.sin(t * 0.7));
                     y *= 1 - collapse;
                     pts.push([x0 + (x1 - x0) * u * open, cy - y * amp * env]);
                 }
                 b.lineWidth = 2.5 + collapse * 6; b.strokeStyle = collapse > 0.5 ? `rgba(255,240,250,${0.6 + collapse * 0.4})` : rgba('cyan', 0.95);
                 b.beginPath(); pts.forEach(([x, y], i) => (i ? b.lineTo(x, y) : b.moveTo(x, y))); b.stroke();
-                // 粉色李萨如环：几圈交叉的椭圆，跟着节奏慢慢转
-                const lw = (x1 - x0) * 0.11 * (1 - collapse), lh = amp * 0.55 * (1 - collapse);
+                // 粉色李萨如环：三圈斜着交叉的椭圆，慢慢转，重拍时撑开一点（原版那种绕在波形上的环）
+                const lw = (x1 - x0) * 0.12 * (1 - collapse) * (1 + f.audio.impact * 0.15), lh = amp * 0.32 * (1 - collapse);
                 b.strokeStyle = rgba('pink', 0.85); b.lineWidth = 1.8;
                 b.beginPath();
-                for (let i = 0; i <= 420; i += 1) {
-                    const u = i / 420 * Math.PI * 2;
-                    const px = W / 2 + Math.sin(3 * u + t * 0.4) * lw;
-                    const py = cy + Math.sin(2 * u + t * 0.27 + f.audio.impact * 0.6) * lh;
-                    if (i) b.lineTo(px, py); else b.moveTo(px, py);
+                for (let k = 0; k < 3; k += 1) {
+                    const ang = (k - 1) * 0.42 + Math.sin(t * 0.3 + k * 2.1) * 0.25, ca = Math.cos(ang), sa = Math.sin(ang);
+                    const sx = 1 - k * 0.12, oy = (k - 1) * lh * 0.18;
+                    for (let i = 0; i <= 120; i += 1) {
+                        const u = i / 120 * Math.PI * 2, ex = Math.cos(u) * lw * sx, ey = Math.sin(u) * lh;
+                        const px = W / 2 + ex * ca - ey * sa, py = cy + oy + ex * sa + ey * ca;
+                        if (i) b.lineTo(px, py); else b.moveTo(px, py);
+                    }
                 }
                 b.stroke();
                 // 框内细网格 + 框顶的一排小字
