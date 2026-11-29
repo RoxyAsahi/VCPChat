@@ -849,6 +849,16 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                         b.fillStyle = g; b.fillRect(x - 14, y - 14, 28, 28);
                     }
                 }
+                // 夜里在下的细雪：远处小点慢慢落，近处几片大的失焦雪花
+                {
+                    const R = P.util.rng(907);
+                    for (let i = 0; i < 70; i += 1) {
+                        const near = i >= 62, sp = near ? 0.09 + 0.05 * R() : 0.025 + 0.035 * R(), x0 = R(), ph = R(), r = near ? 9 + 9 * R() : 1 + 1.5 * R();
+                        const u = (ph + t * sp) % 1, x = W * ((x0 + Math.sin(t * 0.5 + i) * 0.01 + u * 0.05) % 1), y = H * (u * 1.1 - 0.05);
+                        if (near) { const g = b.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba('bone', 0.32)); g.addColorStop(1, rgba('bone', 0)); b.fillStyle = g; } else b.fillStyle = rgba('bone', 0.8);
+                        b.beginPath(); b.arc(x, y, r, 0, Math.PI * 2); b.fill();
+                    }
+                }
                 // 天上一颗十字星
                 const sx = W * 0.82, sy = H * 0.3, st = 0.6 + 0.4 * Math.sin(t * 1.3) + f.audio.impact;
                 b.strokeStyle = rgba('bone', 0.9); b.lineWidth = 1.5;
