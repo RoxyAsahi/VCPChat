@@ -299,7 +299,7 @@ void main() {
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
-                bg.set({ uA: linear('#06060b'), uB: linear('#0a0a14'), uGlow: linear('#2a0f22').map(v => v * 0.8), uGlowAt: [W * 0.3, H * 0.45], uGlowR: 620, uT: t, uGrid: 0.35, uPulse: f.audio.power }).render(out);
+                bg.set({ uA: linear('#06060b'), uB: linear('#0a0a14'), uGlow: linear('#2a0f22').map(v => v * 0.4), uGlowAt: [W * 0.3, H * 0.45], uGlowR: 620, uT: t, uGrid: 0.35, uPulse: f.audio.power }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
