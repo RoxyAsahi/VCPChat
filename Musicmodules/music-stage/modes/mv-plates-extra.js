@@ -677,6 +677,16 @@ void main() {
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
+                // 星光穿过云缝的光束：几道很淡的长楔形，慢慢转，重拍时亮一下
+                b.save(); b.translate(star[0], star[1]);
+                for (let r = 0; r < 9; r += 1) {
+                    const an = r * 0.7 + Math.sin(t * 0.08 + r) * 0.25 + t * 0.02, L = W * (0.45 + 0.25 * Math.sin(r * 3.1)), wd = 0.018 + 0.012 * Math.sin(r * 1.7);
+                    const gr = b.createLinearGradient(0, 0, Math.cos(an) * L, Math.sin(an) * L);
+                    gr.addColorStop(0, `rgba(255,220,240,${0.1 + f.audio.impact * 0.12})`); gr.addColorStop(1, 'rgba(255,220,240,0)');
+                    b.fillStyle = gr; b.beginPath(); b.moveTo(0, 0);
+                    b.lineTo(Math.cos(an - wd) * L, Math.sin(an - wd) * L); b.lineTo(Math.cos(an + wd) * L, Math.sin(an + wd) * L); b.fill();
+                }
+                b.restore();
                 // 变体 1：星的上方一个很小的飞起的 Nova
                 if (v === 1 && ctx.art?.flyFull?.ready) {
                     const art = P.util.figure(ctx, eng, 'flyFull', 'full', P.util.FULL).art;
