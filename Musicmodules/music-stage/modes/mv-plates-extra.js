@@ -617,7 +617,7 @@ void main() {
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);
                     const text = big.map(w => display(w.text, upper)).join('');
                     const size = fit(a, text, 'display', 900, W * 0.62, H * 0.12, 30);
-                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba('bone', 1), outline: 'rgba(20,22,30,0.55)', upper });
+                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba('bone', 1), outline: 'rgba(228,230,238,0.6)', upper });
                     a.restore();
                 }
                 P.util.plateFrame(a, f, W, H, { tag: 'STARRY OCEAN', accent: 'pink' });
