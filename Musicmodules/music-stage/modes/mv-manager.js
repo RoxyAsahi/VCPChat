@@ -178,13 +178,26 @@
             }
         };
 
+        // 自适应清晰度：持续跟不上目标帧率（显卡被别的程序占着、或这台机器本来就吃力）时，
+        // 下一次切镜把画布像素降一档（最低 0.6 倍边长）；之后持续跑得动再一档档升回来。只在切镜时换，镜头中间不跳清晰度
+        const adapt = { k: 1, last: 0, sum: 0, n: 0, good: 0, want: 1, entry: null };
+        const adaptTick = (now, playing, aim) => {
+            if (!playing) { adapt.last = 0; return; }
+            if (adapt.last) { const dt = now - adapt.last; if (dt > 0 && dt < 600) { adapt.sum += dt; adapt.n += 1; } }
+            adapt.last = now;
+            if (adapt.n < 60) return;
+            const avg = adapt.sum / adapt.n;
+            adapt.sum = 0; adapt.n = 0;
+            if (avg > aim * 1.4) { adapt.good = 0; adapt.want = Math.max(0.6, adapt.k * 0.85); }
+            else if (avg < aim * 1.08 && adapt.k < 1 && ++adapt.good >= 3) { adapt.good = 0; adapt.want = Math.min(1, adapt.k / 0.85); }
+        };
         const resize = () => {
             if (!eng) return;
             const w = Math.max(1, mode.root.clientWidth || global.innerWidth || 1);
             const h = Math.max(1, mode.root.clientHeight || global.innerHeight || 1);
             const q = settings().quality;
             const dpr = Math.min(RATIO[q] || 1.5, global.devicePixelRatio || 1);
-            const scale = Math.min(dpr, Math.sqrt((PIXELS[q] || PIXELS.standard) / (w * h)));
+            const scale = Math.min(dpr, Math.sqrt((PIXELS[q] || PIXELS.standard) / (w * h))) * adapt.k;
             const bw = Math.max(2, Math.round(w * scale)), bh = Math.max(2, Math.round(h * scale));
             if (eng.size.w !== bw || eng.size.h !== bh) { eng.resize(bw, bh, w, h); still.invalidate(); }
         };
@@ -288,6 +301,10 @@
             const tl = getTimeline(frame);
             scheduleWarm(tl);
             const entry = tl.at(frame.playbackTime);
+            if (entry !== adapt.entry) {
+                adapt.entry = entry;
+                if (adapt.want !== adapt.k) { adapt.k = adapt.want; sizeDirty = false; resize(); }
+            }
             if (!entry) return;
             const plate = plateOf(entry.plate);
             const f = buildF(frame, entry, s);
@@ -335,6 +352,7 @@
             if (!frame.isPlaying && still.same(frame, `${eng.size.w}x${eng.size.h}|${stats.draws ? 1 : 0}`)) return;
             if (frame.isPlaying) still.invalidate();
             lastDraw = now - lastDraw < aim * 2 ? lastDraw + aim : now;
+            adaptTick(now, frame.isPlaying, aim);
             draw(frame, s);
         };
 
