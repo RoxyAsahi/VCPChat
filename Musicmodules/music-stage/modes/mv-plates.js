@@ -312,13 +312,23 @@ void main() {
                 const fill = prog(lt, dur * 0.62, dur * 0.8, ease.inOutSine);
                 const h = H * 0.86, w = art ? h * art.w / art.h : h * 0.6;
                 const x = W * 0.06, y = H * 0.1;
-                // 一颗流星划进来
-                const mk = prog(lt, 0, 1.6, ease.outCubic);
-                if (mk < 1) {
-                    const mx = lerp(W * 0.05, x + w * 0.7, mk), my = lerp(H * 0.2, H * 0.06, mk);
-                    b.strokeStyle = rgba('cyan', 0.8 * (1 - mk)); b.lineWidth = 2;
-                    b.beginPath(); b.moveTo(mx - 120, my + 40); b.quadraticCurveTo(mx - 50, my + 4, mx, my); b.stroke();
-                    b.fillStyle = rgba('pink', 1); b.beginPath(); b.arc(mx, my, 4, 0, Math.PI * 2); b.fill();
+                // 一颗流星从左边沿着弧线划上来，留下一道慢慢褪掉的青色轨迹，头上一颗粉色星（原版开场头几秒只有它）
+                const mt = Math.min(4.2, dur * 0.3);
+                const mk = prog(lt, 0.2, mt, ease.outCubic);
+                const fade = 1 - prog(lt, mt, mt + Math.min(4, dur * 0.3));
+                if (fade > 0) {
+                    const p0 = [W * 0.14, H * 0.46], pc = [W * 0.16, H * 0.1], p1 = [W * 0.34, H * 0.08];
+                    const qp = (u) => [(1 - u) * (1 - u) * p0[0] + 2 * u * (1 - u) * pc[0] + u * u * p1[0], (1 - u) * (1 - u) * p0[1] + 2 * u * (1 - u) * pc[1] + u * u * p1[1]];
+                    b.lineCap = 'round';
+                    for (let i = 0; i < 48; i += 1) {
+                        const u1 = mk * (1 - i / 48), u0 = mk * (1 - (i + 1) / 48);
+                        const [x0, y0] = qp(u0), [x1, y1] = qp(u1);
+                        b.strokeStyle = rgba('cyan', 0.85 * (1 - i / 48) * fade); b.lineWidth = 2.2 * (1 - i / 60);
+                        b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke();
+                    }
+                    const [hx, hy] = qp(mk);
+                    const hg = b.createRadialGradient(hx, hy, 0, hx, hy, 16); hg.addColorStop(0, 'rgba(255,255,255,1)'); hg.addColorStop(0.35, rgba('pink', 0.9)); hg.addColorStop(1, rgba('pink', 0));
+                    b.globalAlpha = fade; b.fillStyle = hg; b.beginPath(); b.arc(hx, hy, 16, 0, Math.PI * 2); b.fill(); b.globalAlpha = 1;
                 }
                 if (line && fill < 1) {
                     b.save(); b.globalAlpha = 1 - fill;
@@ -329,7 +339,9 @@ void main() {
                 if (art && fill > 0) drawCel(a, b, art, x, y, w, h, { glow: 0.5, alpha: fill });
                 // 标题块
                 const tx = W * 0.56, maxW = W * 0.38;
-                const k1 = prog(lt, 1.0, 2.0);
+                // 右边先出小字、波形和数据表，曲名等线稿描到一半才亮（原版的顺序）
+                const tk = Math.min(5, dur * 0.36);
+                const k1 = prog(lt, tk, tk + 1.0);
                 hud.label(a, `PLATE 01  //  ${String(f.track.album || 'SINGLE').toUpperCase().slice(0, 30)}  //  VCP MUSIC VIDEO`, tx, H * 0.3, { size: 10, colour: rgba('bone', 0.45 * k1) });
                 const title = String(f.track.title || '未命名').replace(/\.[a-z0-9]{2,4}$/i, '');
                 a.save();
@@ -339,7 +351,7 @@ void main() {
                 a.fillStyle = rgba('bone', 1);
                 a.fillText(title, tx, H * 0.3 + 18 + size);
                 a.restore();
-                const k2 = prog(lt, 1.6, 2.6);
+                const k2 = prog(lt, tk + 0.6, tk + 1.6);
                 const ay = H * 0.3 + 18 + size + 40;
                 if (f.track.artist) {
                     a.save(); a.globalAlpha = k2; a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('pink', 1);
@@ -349,12 +361,12 @@ void main() {
                 const meta = [['VOCALS', f.track.artist || '—'], ['SYSTEM', `LENGTH ${hud.timecode(f.duration).slice(0, 5)}  ·  ${f.lines.length} LINES`], ['ROUTE', 'VCP  →  STAGE  →  MV']];
                 meta.forEach(([kk, v], i) => {
                     const yy = ay + 52 + i * 18;
-                    const k3 = prog(lt, 2.0 + i * 0.1, 2.5 + i * 0.1);
+                    const k3 = prog(lt, 0.8 + i * 0.15, 1.4 + i * 0.15);
                     hud.label(a, kk, tx, yy, { size: 10, colour: rgba('dim', 0.9 * k3) });
                     hud.label(a, String(v).slice(0, 48), tx + 70, yy, { size: 10, colour: rgba('bone', 0.7 * k3) });
                 });
                 // 小波形
-                const wy = ay + 128, k4 = prog(lt, 2.4, 3.2);
+                const wy = ay + 128, k4 = prog(lt, 0.6, 1.6);
                 hud.label(a, '♪ vcp_signal  //  live', tx, wy - 8, { size: 10, colour: rgba('cyan', 0.7 * k4) });
                 a.strokeStyle = rgba('bone', 0.5 * k4); a.lineWidth = 1.2; a.beginPath();
                 for (let i = 0; i <= 120; i += 1) {
