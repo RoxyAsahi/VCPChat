@@ -512,10 +512,10 @@ void main() {
                 const dur = Math.max(3, f.entry.end - f.entry.start);
                 const star = [W * 0.5, H * (v === 1 ? 0.56 : 0.64)];
                 // 飞向星的小 Nova 落进星里那一下，星芒猛地涨一下
-                const dive = prog(lt, dur * 0.12, dur * 0.62, ease.inCubic), hit = v === 1 ? clamp(1 - Math.abs(lt - dur * 0.62) / 0.5) : 0;
+                const dive = prog(lt, dur * 0.3, dur * 0.72, ease.inCubic), hit = v === 1 ? clamp(1 - Math.abs(lt - dur * 0.72) / 0.5) : 0;
                 const flare = 0.8 + f.audio.impact * 0.8 + Math.sin(t * 1.7) * 0.08 + prog(lt, 0, 0.6) * 0.2 + hit * 0.9;
                 // 后半镜头大幅横滚（原版云海这一镜云层整片斜过去）
-                const roll = -prog(lt, dur * 0.5, dur, ease.inOutSine) * 0.36;
+                const roll = -prog(lt, dur * 0.65, dur, ease.inOutSine) * 0.36;
                 bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare, uDark: v === 1 ? 1 : 0, uRoll: roll }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
@@ -773,7 +773,7 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                     // 压暗一层夜色，让窗灯更突出
                     a.fillStyle = 'rgba(4,8,30,0.32)'; a.fillRect(0, 0, W, H);
                     // 后半镜：一颗粉色的星从天文台后面慢慢升起来，身后拖一道淡淡的光痕
-                    const rs = prog(lt, Math.max(4, f.entry.end - f.entry.start) * 0.45, Math.max(4, f.entry.end - f.entry.start), ease.outCubic);
+                    const rs = prog(lt, Math.max(4, f.entry.end - f.entry.start) * 0.62, Math.max(4, f.entry.end - f.entry.start), ease.outCubic);
                     if (rs > 0) {
                         const px = tx + W * 0.01 + rs * W * 0.03, py = ty - H * 0.03 - rs * H * 0.36, fl = prog(rs, 0, 0.25) * (0.85 + 0.15 * Math.sin(t * 3));
                         const tr = b.createLinearGradient(px, py, px - W * 0.03 * rs, ty - H * 0.03); tr.addColorStop(0, rgba('pink', 0.35 * fl)); tr.addColorStop(1, rgba('pink', 0));

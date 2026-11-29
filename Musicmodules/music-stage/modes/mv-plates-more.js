@@ -242,7 +242,7 @@ void main() {
                 const [la] = eng.layers;
                 const a = la.clear();
                 // 花开时纸面慢慢变暖
-                const warm = prog(p, 0.78, 1, ease.inOutSine);
+                const warm = prog(p, 0.7, 0.95, ease.inOutSine);
                 if (warm > 0) { a.fillStyle = `rgba(255,178,128,${0.1 * warm})`; a.fillRect(0, 0, W, H); }
                 // 打孔
                 for (const y of [0.3, 0.55, 0.8]) { a.fillStyle = 'rgba(20,18,24,0.85)'; a.beginPath(); a.arc(W * 0.035, H * y, 7, 0, Math.PI * 2); a.fill(); }
@@ -260,10 +260,10 @@ void main() {
                 a.shadowColor = 'rgba(0,0,0,0.12)'; a.shadowBlur = 10; a.shadowOffsetY = 3;
                 a.fillStyle = '#fbfaf7'; a.fillRect(-cw / 2, -ch / 2, cw, ch); a.shadowColor = 'transparent';
                 a.font = font('mono', 7, 700); a.fillStyle = FAINT; a.fillText('SPECIMEN 001  ·  SNOW CRYSTAL SKETCH (6x)', -cw / 2 + 8, -ch / 2 + 14);
-                // 雪花速写先缩成一颗水滴（0.5..0.66），水滴从卡片里掉出去（0.66..0.74），落点溅开、长芽、开花
-                const melt = prog(p, 0.5, 0.66, ease.inOutSine), fr = Math.min(cw, ch) * 0.3, dr = Math.min(cw, ch) * 0.045;
+                // 雪花速写先缩成一颗水滴（0.38..0.58），水滴从卡片里掉出去（0.6..0.7），落点溅开、长芽、开花
+                const melt = prog(p, 0.38, 0.58, ease.inOutSine), fr = Math.min(cw, ch) * 0.3, dr = Math.min(cw, ch) * 0.045;
                 if (melt < 1) snowflake(a, 0, 4, fr * (1 - melt), 1 - melt * 0.6, prog(lt, 0.3, 2.6, ease.inOutSine));
-                const fall = prog(p, 0.66, 0.74, ease.inCubic);
+                const fall = prog(p, 0.6, 0.7, ease.inCubic);
                 if (melt > 0.3 && fall <= 0) drop(a, 0, 4 - dr * 0.4, dr * prog(melt, 0.3, 1, ease.outBack), 1, 1);
                 if (melt > 0.6 && fall < 1) { a.fillStyle = `rgba(110,160,210,${0.18 * (1 - fall)})`; a.beginPath(); a.ellipse(0, 4 + dr * 1.3, dr * 1.8, dr * 0.5, 0, 0, Math.PI * 2); a.fill(); }
                 a.fillStyle = 'rgba(236,222,190,0.75)';
@@ -273,13 +273,13 @@ void main() {
                 {
                     const lx = cx + cw * 0.08, ly = cy + ch * 0.82, y0 = cy + 4 - dr * 0.4;
                     if (fall > 0 && fall < 1) drop(a, lx * fall + cx * (1 - fall), y0 + (ly - y0) * fall, dr, 1 + fall * 0.6, 1);
-                    const sp = prog(p, 0.74, 0.8);
+                    const sp = prog(p, 0.7, 0.76);
                     if (sp > 0 && sp < 1) { // 溅开：一圈水环往外扩，几粒水珠弹起
                         a.strokeStyle = `rgba(110,170,230,${0.6 * (1 - sp)})`; a.lineWidth = 1.5; a.beginPath(); a.ellipse(lx, ly, dr * (1 + sp * 5), dr * (0.3 + sp * 1.4), 0, 0, Math.PI * 2); a.stroke();
                         for (let i = 0; i < 5; i += 1) { const an = -Math.PI * (0.15 + i * 0.175), d = dr * 4 * sp; a.fillStyle = `rgba(130,185,235,${0.8 * (1 - sp)})`; a.beginPath(); a.arc(lx + Math.cos(an) * d, ly + Math.sin(an) * d * 0.9 + sp * sp * dr * 4, 1.6, 0, Math.PI * 2); a.fill(); }
                     }
-                    if (p > 0.74) { a.fillStyle = 'rgba(110,160,210,0.16)'; a.beginPath(); a.ellipse(lx, ly + 2, dr * 3, dr * 0.8, 0, 0, Math.PI * 2); a.fill(); }
-                    sprout(a, lx, ly, H * 0.13, prog(p, 0.77, 0.92, ease.outCubic), prog(p, 0.88, 0.98));
+                    if (p > 0.7) { a.fillStyle = 'rgba(110,160,210,0.16)'; a.beginPath(); a.ellipse(lx, ly + 2, dr * 3, dr * 0.8, 0, 0, Math.PI * 2); a.fill(); }
+                    sprout(a, lx, ly, H * 0.13, prog(p, 0.72, 0.84, ease.outCubic), prog(p, 0.8, 0.9));
                 }
                 // 手写句子：这一镜已经唱过的句子一行行写下来
                 const shot = f.shot || [];
@@ -422,7 +422,7 @@ void main() {
                 for (let i = 0; i < 6; i += 1) { b.rotate(Math.PI / 3); b.beginPath(); b.moveTo(0, 0); b.lineTo(0, fr); b.moveTo(0, fr * 0.55); b.lineTo(fr * 0.25, fr * 0.75); b.moveTo(0, fr * 0.55); b.lineTo(-fr * 0.25, fr * 0.75); b.stroke(); }
                 b.restore();
                 // 右边字块
-                const k2 = prog(lt, 1.2, 2.6, ease.outCubic);
+                const k2 = prog(lt, 2.2, 3.4, ease.outCubic);
                 const tx = W * 0.56, ty = H * 0.45;
                 // 字号随画面高度走（原版片尾的 Bon voyage / 曲名都比较大，不是一行小注）
                 const u = H / 720;
@@ -430,7 +430,7 @@ void main() {
                 hud.label(a, '◆ 03  NOVA  ·  FINAL CONTACT', tx + 2, ty - 46 * u, { size: 8, colour: rgba('cyan', 0.75) }); // 放在字块正上方，别压在头发上
                 a.font = font('serif', Math.round(34 * u), 400, 'italic'); a.fillStyle = rgba('gold', 1);
                 // Bon voyage 像手写一样从左往右写出来，笔尖一颗金点
-                const bw = a.measureText('Bon voyage.').width, hw = prog(lt, 1.2, 2.8, ease.inOutSine);
+                const bw = a.measureText('Bon voyage.').width, hw = prog(lt, 2.3, 3.5, ease.inOutSine);
                 a.save(); a.beginPath(); a.rect(tx - 4, ty - 40 * u, (bw + 8) * hw, 54 * u); a.clip(); a.fillText('Bon voyage.', tx, ty); a.restore();
                 if (hw > 0 && hw < 1) { a.fillStyle = rgba('gold', 1); a.beginPath(); a.arc(tx + bw * hw, ty - 10 * u + Math.sin(lt * 30) * 6 * u, 2.5 * u, 0, Math.PI * 2); a.fill(); }
                 const title = String(f.track.title || '').replace(/\.[a-z0-9]{2,4}$/i, '');
@@ -438,7 +438,7 @@ void main() {
                 a.font = font('sans', Math.round(32 * u), 600); a.fillStyle = rgba('bone', 0.95);
                 if (!upper && 'letterSpacing' in a) a.letterSpacing = `${Math.round(8 * u)}px`;
                 // 曲名一个字一个字打出来
-                const tg = E.graphemes(fitStr(a, display(title, false), W * 0.36)), tn = Math.ceil(tg.length * prog(lt, 2.4, 2.4 + 0.09 * tg.length));
+                const tg = E.graphemes(fitStr(a, display(title, false), W * 0.36)), tn = Math.ceil(tg.length * prog(lt, 3.3, 3.3 + 0.09 * tg.length));
                 a.fillText(tg.slice(0, tn).join(''), tx, ty + 44 * u);
                 if ('letterSpacing' in a) a.letterSpacing = '0px';
                 hud.rule(a, tx, ty + 64 * u, tx + W * 0.32 * k2, rgba('bone', 0.22));
@@ -613,9 +613,9 @@ void main() {
                     const chibi = ctx.chibi?.('happy');
                     paint(String(title).slice(0, 14), big, chibi?.ready ? chibi.img : null);
                     const notes = (f.lines || []).filter(l => l.startTime < f.entry.start && (l.fullText || '').trim()).slice(-5).map(l => l.fullText.trim());
-                    write(notes, Math.floor(Math.max(0, lt - Math.min(4.2, dur * 0.45)) * 9), Boolean(ctx.art?.letterPaper?.ready));
+                    write(notes, Math.floor(Math.max(0, lt - Math.min(5.5, dur * 0.45)) * 9), Boolean(ctx.art?.letterPaper?.ready));
                     // 前 4.2 秒像落叶一样左右荡着、翻着、纸面起伏着飘下来，落到桌上后静止，镜头慢慢推近
-                    const FALL = Math.min(4.2, dur * 0.45), fall = prog(lt, 0, FALL, ease.inOutSine), air = 1 - fall;
+                    const FALL = Math.min(5.5, dur * 0.45), fall = prog(lt, 0, FALL, ease.inOutSine), air = 1 - fall;
                     const push = prog(lt, FALL, dur, ease.inOutSine), sw = Math.sin(lt * 2.3), sw2 = Math.sin(lt * 2.3 + 0.9);
                     // 开头镜头先平视：上半是夜空，信纸从星空里飘下来；随后镜头低头看向桌面
                     const tilt = 1 - prog(lt, 0.5, FALL - 0.3, ease.inOutCubic);
