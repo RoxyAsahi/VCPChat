@@ -673,6 +673,19 @@ void main() {
                             a.save(); a.globalAlpha = al;
                             a.drawImage(im, cx0 + cw * cut, cy0, cw * (1 - cut), ch, hx + hw * cut, hy, hw * (1 - cut), hh);
                             a.restore();
+                            // 碰到的那一下：手轻轻一颤留下残影，一圈亮屑从鼻尖炸开
+                            const Tn = Math.max(3, (f.entry.end - f.entry.start) * 0.7), age = lt - (0.2 + 0.632 * (Tn - 0.2));
+                            if (age > 0 && age < 1.2) {
+                                const jt = Math.exp(-age * 5);
+                                a.save(); a.globalAlpha = 0.4 * jt; a.drawImage(handSprite.line, hx - pad + Math.sin(age * 60) * 6 * jt + 5 * jt, hy - pad - 3 * jt, sw + pad * 2, hh + pad * 2); a.restore();
+                                const RB = P.util.rng(41);
+                                for (let j = 0; j < 16; j += 1) {
+                                    const an = RB() * Math.PI * 2, sp = 120 + RB() * 220, d = sp * (1 - Math.exp(-age * 3)) * 0.8, al2 = (1 - age / 1.2) ** 1.5, px = sx + Math.cos(an) * d, py = sy + Math.sin(an) * d + age * age * 30, r = 2 + RB() * 3;
+                                    b.fillStyle = rgba(j % 3 ? 'cyan' : 'pink', al2); b.beginPath(); b.arc(px, py, r, 0, Math.PI * 2); b.fill();
+                                    if (j % 4 === 0) { b.strokeStyle = rgba('bone', al2 * 0.8); b.lineWidth = 1; b.beginPath(); b.moveTo(px - r * 3, py); b.lineTo(px + r * 3, py); b.moveTo(px, py - r * 3); b.lineTo(px, py + r * 3); b.stroke(); }
+                                }
+                                const fl = b.createRadialGradient(sx, sy, 0, sx, sy, 90); fl.addColorStop(0, `rgba(255,255,255,${0.7 * jt})`); fl.addColorStop(1, 'rgba(160,230,255,0)'); b.fillStyle = fl; b.fillRect(sx - 90, sy - 90, 180, 180);
+                            }
                             // 指尖碰到雪：一圈圈细光环往外扩，几粒冰屑闪
                             if (near > 0.9) {
                                 const cx = sx, k0 = (near - 0.9) * 10;
