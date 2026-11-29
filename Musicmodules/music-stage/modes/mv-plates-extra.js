@@ -930,6 +930,31 @@ void main() {
                 a.font = font('mono', 10, 700); a.fillStyle = '#efe8da';
                 a.fillText(`CELESTIAL ATLAS  //  PLATE ${String(f.entry.index + 1).padStart(3, '0')}  //  NOVA (PINK) & VOYAGER (CYAN) CONVERGENCE`, W * 0.175, H * 0.08 + 15);
                 a.textAlign = 'right'; a.fillText('EPOCH: SNOWFALL REUNION  ·  SCALE 1 : 10^9', W * 0.955, H * 0.08 + 15); a.textAlign = 'left';
+                // 两条航迹：粉（Nova）和青（Voyager）从左边两头出发、交错着往右上收，盖章那一刻汇合
+                {
+                    const dur = f.entry.end - f.entry.start, M = [W * 0.86, H * 0.3];
+                    const pk = prog(lt, 0.3, Math.max(1.5, dur * 0.55), ease.inOutSine);
+                    const bz = (p, s) => { const u = 1 - s; return [0, 1].map(i => u * u * u * p[0][i] + 3 * u * u * s * p[1][i] + 3 * u * s * s * p[2][i] + s * s * s * M[i]); };
+                    const PATHS = [[[[W * 0.05, H * 0.2], [W * 0.3, H * 0.98], [W * 0.62, H * 0.02]], '224,69,122', 'NOVA'], [[[W * 0.08, H * 0.96], [W * 0.36, H * 0.12], [W * 0.64, H * 0.9]], '30,150,190', 'VOYAGER']];
+                    a.save(); a.lineWidth = 1.6; a.setLineDash([7, 6]); a.lineDashOffset = -t * 18;
+                    PATHS.forEach(([pts, rgb, name]) => {
+                        a.strokeStyle = `rgba(${rgb},0.7)`; a.beginPath();
+                        for (let i = 0; i <= 60; i += 1) { const [x, y] = bz(pts, pk * i / 60); if (i) a.lineTo(x, y); else a.moveTo(x, y); }
+                        a.stroke();
+                        if (pk > 0 && pk < 1) {
+                            const [x, y] = bz(pts, pk);
+                            a.setLineDash([]); a.fillStyle = `rgba(${rgb},0.95)`; a.beginPath(); a.arc(x, y, 4, 0, Math.PI * 2); a.fill();
+                            a.font = font('mono', 9, 700); a.fillText(name, x + 8, y - 6); a.setLineDash([7, 6]);
+                        }
+                    });
+                    if (pk >= 1) { // 汇合点：一圈往外扩的细环
+                        const q = clamp((lt - Math.max(1.5, dur * 0.55)) / 0.8);
+                        a.setLineDash([]); a.strokeStyle = `rgba(224,69,122,${0.8 * (1 - q)})`; a.beginPath(); a.arc(M[0], M[1], 4 + q * 40, 0, Math.PI * 2); a.stroke();
+                        a.fillStyle = 'rgba(38,35,44,0.9)'; a.beginPath(); a.arc(M[0], M[1], 4, 0, Math.PI * 2); a.fill();
+                        a.font = font('mono', 9, 700); a.fillText('RENDEZVOUS', M[0] + 10, M[1] + 4);
+                    }
+                    a.restore();
+                }
                 const line = f.line;
                 if (line) {
                     const k = P.util.lineIn(f, line);
