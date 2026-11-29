@@ -116,12 +116,14 @@ void main() {
                 camera.aspect = W / H;
                 camera.setViewOffset(W, H, -W * 0.06, 0, W, H);
                 camera.updateProjectionMatrix();
-                const orbit = t * 0.1 + v * 1.7;
+                // 原版这一镜镜头绕着水晶转了将近 90 度，机位也慢慢抬高
+                const dur = Math.max(4, f.entry.end - f.entry.start), sweep = prog(lt, 0, dur, ease.inOutSine);
+                const orbit = t * 0.03 + v * 1.7 + sweep * 1.5;
                 // 先快推一下，再整镜慢慢贴近，结尾圆环冲出画面（原版水晶段的机位）
                 const push = prog(lt, 0, 2.5, ease.outCubic);
                 const creep = prog(lt, 0, Math.max(4, f.entry.end - f.entry.start), ease.inOutSine);
                 const dist = 8.6 - push * 1.2 - creep * 1.6;
-                camera.position.set(Math.sin(orbit) * dist, 0.9 + Math.sin(t * 0.21) * 0.5, Math.cos(orbit) * dist);
+                camera.position.set(Math.sin(orbit) * dist, 0.2 + sweep * 1.8 + Math.sin(t * 0.21) * 0.3, Math.cos(orbit) * dist);
                 camera.lookAt(0, 0, 0);
                 const spin = t * 0.32;
                 gem.rotation.set(0.35 + Math.sin(t * 0.3) * 0.15, spin, 0.2);
@@ -138,6 +140,7 @@ void main() {
                 });
                 gemMat.uniforms.uPulse.value = impact * 1.5;
                 ropeMat.uniforms.uT.value = t;
+                { const c0 = linear('#ff5a9b'), c1 = linear('#6fb8ff'); ropeMat.uniforms.uPink.value.set(...c0.map((c, j) => c + (c1[j] - c0[j]) * sweep)); } // 环边从粉慢慢转蓝
                 ropeMat.uniforms.uPulse.value = impact;
                 eng.render3d(scene, camera, out);
                 // 宝石六个尖角投到屏幕上，轮流闪一下星芒（转到正对镜头的尖更亮）
