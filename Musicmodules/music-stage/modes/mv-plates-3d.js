@@ -781,7 +781,7 @@ void main() {
         const tube = new T.Mesh(geo, mat);
         scene.add(tube);
         [geo, mat].forEach(eng.track);
-        const bg = new eng.Pass('void main() { vec2 d = vUv - vec2(0.5, 0.4); gl_FragColor = vec4(vec3(0.008, 0.006, 0.012) + vec3(0.022, 0.006, 0.016) * exp(-dot(d, d) * 6.0), 1.0); }', {});
+        const bg = new eng.Pass('void main() { vec2 d = vUv - vec2(0.5, 0.4); gl_FragColor = vec4(vec3(0.004, 0.0035, 0.006) + vec3(0.009, 0.0025, 0.007) * exp(-dot(d, d) * 6.0), 1.0); }', {});
         const tmp = new T.Vector3();
         const proj = (v3, W, H) => { tmp.copy(v3).project(camera); return [(tmp.x * 0.5 + 0.5) * W, (-tmp.y * 0.5 + 0.5) * H]; };
         return {
