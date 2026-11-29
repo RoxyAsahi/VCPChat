@@ -452,10 +452,11 @@ void main() {
     P.register('cloudsea', (ctx) => {
         const { eng } = ctx;
         const bg = new eng.Pass(`
-uniform float uT; uniform float uHorizon; uniform vec2 uStar; uniform float uFlare; uniform float uDark;
+uniform float uT; uniform float uHorizon; uniform vec2 uStar; uniform float uFlare; uniform float uDark; uniform float uRoll;
 void main() {
-    vec2 px = fragPx();
     float Hh = uRes.y / uScale, Ww = uRes.x / uScale;
+    vec2 cc = vec2(Ww, Hh) * 0.5, px = fragPx() - cc;
+    px = cc + vec2(cos(uRoll) * px.x - sin(uRoll) * px.y, sin(uRoll) * px.x + cos(uRoll) * px.y) * (1.0 - abs(uRoll) * 0.15); // 镜头横滚：整个世界绕画面中心转
     float hy = uHorizon;
     // 天空：上灰下更亮，接近原版那种雾灰
     vec3 col = mix(vec3(0.16, 0.16, 0.17), vec3(0.06, 0.06, 0.065), smoothstep(hy, 0.0, px.y));
@@ -495,17 +496,25 @@ void main() {
     col += starCol * exp(-abs(d.y) / 2.0) * exp(-abs(d.x) / (110.0 * uFlare)) * 0.9;
     col += starCol * exp(-abs(d.x) / 2.5) * exp(-abs(d.y) / (55.0 * uFlare)) * 0.5;
     gl_FragColor = vec4(col, 1.0);
-}`, { uT: { value: 0 }, uHorizon: { value: 300 }, uStar: { value: new eng.T.Vector2() }, uFlare: { value: 1 }, uDark: { value: 0 } });
+}`, { uT: { value: 0 }, uHorizon: { value: 300 }, uStar: { value: new eng.T.Vector2() }, uFlare: { value: 1 }, uDark: { value: 0 }, uRoll: { value: 0 } });
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
                 const v = f.entry.variant;
+                const dur = Math.max(3, f.entry.end - f.entry.start);
                 const star = [W * 0.5, H * (v === 1 ? 0.56 : 0.64)];
-                const flare = 0.8 + f.audio.impact * 0.8 + Math.sin(t * 1.7) * 0.08 + prog(lt, 0, 0.6) * 0.2;
-                bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare, uDark: v === 1 ? 1 : 0 }).render(out);
+                // 飞向星的小 Nova 落进星里那一下，星芒猛地涨一下
+                const dive = prog(lt, dur * 0.12, dur * 0.62, ease.inQuad), hit = v === 1 ? clamp(1 - Math.abs(lt - dur * 0.62) / 0.5) : 0;
+                const flare = 0.8 + f.audio.impact * 0.8 + Math.sin(t * 1.7) * 0.08 + prog(lt, 0, 0.6) * 0.2 + hit * 0.9;
+                // 后半镜头大幅横滚（原版云海这一镜云层整片斜过去）
+                const roll = -prog(lt, dur * 0.5, dur, ease.inOutSine) * 0.36;
+                bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare, uDark: v === 1 ? 1 : 0, uRoll: roll }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
+                // 画布层跟着一起转：着色器里是把屏幕点反着转去取世界，这里世界正着转 -roll
+                const zs = 1 / (1 - Math.abs(roll) * 0.15), world = (g) => { g.translate(W / 2, H / 2); g.rotate(-roll); g.scale(zs, zs); g.translate(-W / 2, -H / 2); };
+                a.save(); b.save(); world(a); world(b);
                 // 星光穿过云缝的光束：几道很淡的长楔形，慢慢转，重拍时亮一下
                 b.save(); b.translate(star[0], star[1]);
                 for (let r = 0; r < 9; r += 1) {
@@ -516,15 +525,20 @@ void main() {
                     b.lineTo(Math.cos(an - wd) * L, Math.sin(an - wd) * L); b.lineTo(Math.cos(an + wd) * L, Math.sin(an + wd) * L); b.fill();
                 }
                 b.restore();
-                // 变体 1：星的上方一个很小的飞起的 Nova
-                if (v === 1 && ctx.art?.flyFull?.ready) {
+                // 变体 1：一个很小的 Nova 从左上方朝星飞下去，越飞越小，落进星里
+                if (v === 1 && ctx.art?.flyFull?.ready && dive < 1) {
                     const art = P.util.figure(ctx, eng, 'flyFull', 'full', P.util.FULL).art;
                     if (art) {
-                        const h = H * 0.12, w = h * art.w / art.h;
-                        const rise = prog(lt, 0, Math.max(3, f.entry.end - f.entry.start), ease.inOutSine);
-                        P.util.drawCel(a, b, art, star[0] + W * 0.02 - w / 2, star[1] - H * 0.3 - rise * H * 0.08, w, h, { glow: 0.8, tint: '#ffd2e4' });
+                        const h = H * (0.15 - 0.12 * dive), w = h * art.w / art.h;
+                        const cx = star[0] + W * 0.15 * (1 - dive) - Math.sin(dive * 3) * W * 0.02, cy = star[1] - H * 0.36 * (1 - dive);
+                        P.util.drawCel(a, b, art, cx - w / 2, cy - h * 0.6, w, h, { glow: 0.8, tint: '#ffd2e4', alpha: 1 - prog(dive, 0.85, 1) });
+                        if (dive > 0) { // 身后一道粉白尾迹
+                            const gr = b.createLinearGradient(cx, cy, cx + W * 0.05, cy - H * 0.12); gr.addColorStop(0, 'rgba(255,200,230,0.5)'); gr.addColorStop(1, 'rgba(255,200,230,0)');
+                            b.strokeStyle = gr; b.lineWidth = 2; b.beginPath(); b.moveTo(cx, cy); b.lineTo(cx + W * 0.05 * dive + 6, cy - H * 0.12 * dive - 10); b.stroke();
+                        }
                     }
                 }
+                a.restore(); b.restore();
                 const line = f.line;
                 if (line) {
                     const k = P.util.lineIn(f, line);
