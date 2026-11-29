@@ -847,7 +847,14 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                     const k = prog(lt, 0, Math.max(4, f.entry.end - f.entry.start), ease.inOutSine);
                     const sc = Math.max(W / img.width, H / img.height) * (1.08 + 0.05 * k);
                     const w = img.width * sc, h = img.height * sc;
-                    a.drawImage(img, (W - w) * (0.15 + 0.7 * k), H - h, w, h);
+                    const ox = (W - w) * (0.15 + 0.7 * k), oy = H - h;
+                    a.drawImage(img, ox, oy, w, h);
+                    // 天文台望远镜口打出一道很淡的光束，慢慢扫过夜空
+                    const tx = ox + w * 0.6626, ty = oy + h * 0.714, an = -0.85 + Math.sin(t * 0.25) * 0.18, L = W * 0.9, sp = 0.05;
+                    const gb = b.createLinearGradient(tx, ty, tx + Math.cos(an) * L, ty + Math.sin(an) * L);
+                    gb.addColorStop(0, rgba('gold', 0.2)); gb.addColorStop(0.5, rgba('gold', 0.05)); gb.addColorStop(1, rgba('gold', 0));
+                    b.fillStyle = gb; b.beginPath(); b.moveTo(tx, ty);
+                    b.lineTo(tx + Math.cos(an - sp) * L, ty + Math.sin(an - sp) * L); b.lineTo(tx + Math.cos(an + sp) * L, ty + Math.sin(an + sp) * L); b.fill();
                     // 压暗一层夜色，让窗灯更突出
                     a.fillStyle = 'rgba(4,8,30,0.32)'; a.fillRect(0, 0, W, H);
                     // 远处窗灯闪一闪
