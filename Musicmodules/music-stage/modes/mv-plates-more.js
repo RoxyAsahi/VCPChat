@@ -1,5 +1,5 @@
 /*
- * 映画（mv）舞台的分镜库（四）：星光云海（starroad）、冬日笔记（notebook）、片尾卡（endcard）、信纸（letter）。
+ * 映画（mv）舞台的分镜库（四）：星光云海（starroad）、冬日笔记（notebook）、片尾卡（endcard）、信纸（letter）、星图页（atlas）。
  * 约定同 mv-plates.js。
  */
 (function (global) {
@@ -604,5 +604,109 @@ void main() {
         void lerp; void P;
 
     }
+
+    /* ───────────── 星图页 atlas（米色天体星图纸，中间两排大字实心/空心，DEST: FOUND 章） ───────────── */
+
+    P.register('atlas', (ctx) => {
+        const { eng } = ctx;
+        const bg = new eng.Pass(`
+void main() {
+    vec2 px = fragPx();
+    vec2 c = uRes / uScale * vec2(0.5, 0.55);
+    float fib = fbm(px * 0.03) * 0.6 + fbm(px * 0.2) * 0.4;
+    vec3 col = vec3(0.86, 0.83, 0.77) * (0.95 + 0.06 * fib);
+    float r = length(px - c);
+    float rings = abs(mod(r, 110.0) - 55.0);
+    col -= vec3(0.085, 0.085, 0.07) * pxLine(55.0 - rings, 1.0);
+    float ang = atan(px.y - c.y, px.x - c.x);
+    float spokes = abs(mod(ang * 12.0 / 3.14159, 1.0) - 0.5) * r * 0.26;
+    col -= vec3(0.06, 0.06, 0.05) * pxLine(spokes, 1.0) * step(80.0, r);
+    vec2 d = vUv - 0.5;
+    col *= 1.0 - dot(d, d) * 0.3;
+    gl_FragColor = vec4(col, 1.0);
+}`, {});
+        return {
+            render(f, out) {
+                const { W, H, t, lt } = f;
+                bg.set({}).render(out);
+                const [la] = eng.layers;
+                const a = la.clear();
+                const INK = '#26232c';
+                // 顶部黑条表头
+                a.fillStyle = 'rgba(30,28,36,0.92)'; a.fillRect(W * 0.165, H * 0.08, W * 0.8, 22);
+                a.font = font('mono', 10, 700); a.fillStyle = '#efe8da';
+                a.fillText(`CELESTIAL ATLAS  //  PLATE ${String(f.entry.index + 1).padStart(3, '0')}  //  NOVA (PINK) & VOYAGER (CYAN) CONVERGENCE`, W * 0.175, H * 0.08 + 15);
+                a.textAlign = 'right'; a.fillText('EPOCH: SNOWFALL REUNION  ·  SCALE 1 : 10^9', W * 0.955, H * 0.08 + 15); a.textAlign = 'left';
+                // 两条航迹：粉（Nova）和青（Voyager）从左边两头出发、交错着往右上收，盖章那一刻汇合
+                {
+                    const dur = f.entry.end - f.entry.start, M = [W * 0.86, H * 0.3];
+                    const pk = prog(lt, 0.3, Math.max(1.5, dur * 0.55), ease.inOutSine);
+                    const bz = (p, s) => { const u = 1 - s; return [0, 1].map(i => u * u * u * p[0][i] + 3 * u * u * s * p[1][i] + 3 * u * s * s * p[2][i] + s * s * s * M[i]); };
+                    const PATHS = [[[[W * 0.05, H * 0.2], [W * 0.3, H * 0.98], [W * 0.62, H * 0.02]], '224,69,122', 'NOVA'], [[[W * 0.08, H * 0.96], [W * 0.36, H * 0.12], [W * 0.64, H * 0.9]], '30,150,190', 'VOYAGER']];
+                    a.save(); a.lineWidth = 1.6; a.setLineDash([7, 6]); a.lineDashOffset = -t * 18;
+                    PATHS.forEach(([pts, rgb, name]) => {
+                        a.strokeStyle = `rgba(${rgb},0.7)`; a.beginPath();
+                        for (let i = 0; i <= 60; i += 1) { const [x, y] = bz(pts, pk * i / 60); if (i) a.lineTo(x, y); else a.moveTo(x, y); }
+                        a.stroke();
+                        if (pk > 0 && pk < 1) {
+                            const [x, y] = bz(pts, pk);
+                            a.setLineDash([]); a.fillStyle = `rgba(${rgb},0.95)`; a.beginPath(); a.arc(x, y, 4, 0, Math.PI * 2); a.fill();
+                            a.font = font('mono', 9, 700); a.fillText(name, x + 8, y - 6); a.setLineDash([7, 6]);
+                        }
+                    });
+                    if (pk >= 1) { // 汇合点：一圈往外扩的细环
+                        const q = clamp((lt - Math.max(1.5, dur * 0.55)) / 0.8);
+                        a.setLineDash([]); a.strokeStyle = `rgba(224,69,122,${0.8 * (1 - q)})`; a.beginPath(); a.arc(M[0], M[1], 4 + q * 40, 0, Math.PI * 2); a.stroke();
+                        a.fillStyle = 'rgba(38,35,44,0.9)'; a.beginPath(); a.arc(M[0], M[1], 4, 0, Math.PI * 2); a.fill();
+                        a.font = font('mono', 9, 700); a.fillText('RENDEZVOUS', M[0] + 10, M[1] + 4);
+                    }
+                    a.restore();
+                }
+                const line = f.line;
+                if (line) {
+                    const k = P.util.lineIn(f, line);
+                    const upper = isLatin(line.fullText);
+                    // 中文整句都做大字（两排），英文前半句做小标签、后半句大字
+                    const lw = labelAndWord(line);
+                    const pre = upper ? lw.pre : '', big = upper ? lw.big : wordsOf(line);
+                    a.save(); a.globalAlpha = k;
+                    a.font = font('mono', 12, 700); a.fillStyle = 'rgba(38,35,44,0.7)'; a.textAlign = 'center';
+                    if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), W / 2, H * 0.34);
+                    a.textAlign = 'left';
+                    // 按宽度对半分两排
+                    a.font = font('display', 100, 900);
+                    const ws = big.map(w => a.measureText(display(w.text, upper)).width);
+                    const tot = ws.reduce((m, v) => m + v, 0);
+                    let acc = 0, cut = big.length;
+                    for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot / 2) { cut = i; break; } }
+                    const rows = [big.slice(0, cut), big.slice(cut)];
+                    const rowsN = rows.filter(r => r.length);
+                    const size = P.util.rowsFit(a, rowsN, W * 0.7, H * 0.12, 'display', upper);
+                    const cols = [INK, '#e0457a'];
+                    rowsN.forEach((r, i) => {
+                        a.font = font('display', size, 900);
+                        const wsum = r.reduce((m, w) => m + a.measureText(display(w.text, upper)).width, 0);
+                        P.util.typeWords(a, r, t, W / 2 - wsum / 2, H * 0.36 + size * (0.95 + i * 1.02), { size, fill: cols[i], outline: i ? 'rgba(224,69,122,0.6)' : 'rgba(38,35,44,0.45)', upper });
+                    });
+                    const tr = translationOf(line);
+                    if (tr) { a.font = font('serif', 18, 400); a.fillStyle = 'rgba(38,35,44,0.75)'; a.textAlign = 'center'; a.fillText(fitStr(a, tr, W * 0.6), W / 2, H * 0.36 + size * (rowsN.length * 1.02 + 0.6)); a.textAlign = 'left'; }
+                    a.restore();
+                }
+                // DEST: FOUND 章，后半段盖下来
+                const rk = prog(lt, Math.max(1.5, (f.entry.end - f.entry.start) * 0.55), Math.max(1.7, (f.entry.end - f.entry.start) * 0.55) + 0.18, ease.outBack);
+                if (rk > 0) {
+                    a.save(); a.translate(W * 0.76, H * 0.76); a.rotate(-0.08); a.scale(1.5 - 0.5 * rk, 1.5 - 0.5 * rk); a.globalAlpha = Math.min(1, rk * 1.5) * 0.9;
+                    a.strokeStyle = '#e0457a'; a.lineWidth = 3; a.strokeRect(-110, -36, 220, 64);
+                    a.font = font('mono', 8, 700); a.fillStyle = '#e0457a'; a.textAlign = 'center'; a.fillText('COORDINATES LOCK  ·  VERIFIED', 0, -20);
+                    a.font = font('display', 30, 900); a.fillText('DEST: FOUND', 0, 12);
+                    a.font = font('mono', 7, 600); a.fillText('NOVA & VOYAGER  ·  ACK', 0, 24);
+                    a.restore();
+                }
+                P.util.plateFrame(a, f, W, H, { tag: 'CELESTIAL ATLAS', accent: '#e0457a', dark: false });
+                eng.comp(la.upload(), out);
+                return { bloom: 0.08, threshold: 1.5, halation: 0, vignette: 0.3, grain: 0.45, ca: 0.03 };
+            }
+        };
+    });
 
 })(window);
