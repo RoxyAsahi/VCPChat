@@ -160,13 +160,23 @@ void main() {
     gl_FragColor = vec4(col, 1.0);
 }`, {});
         const INK = 'rgba(34,32,42,0.92)', FAINT = 'rgba(40,40,52,0.45)', RED = '#d23a5e';
-        const snowflake = (a, cx, cy, r, k) => {
+        // d：铅笔画到哪了（0..1），六根主枝一根接一根画出来，枝杈跟着主枝长
+        const snowflake = (a, cx, cy, r, k, d = 1) => {
             a.save(); a.translate(cx, cy); a.strokeStyle = `rgba(40,38,50,${0.85 * k})`; a.lineWidth = 1.4; a.lineCap = 'round';
             for (let i = 0; i < 6; i += 1) {
+                const q = clamp(d * 6 - i);
+                if (q <= 0) break;
                 a.save(); a.rotate(i * Math.PI / 3);
-                a.beginPath(); a.moveTo(0, 0); a.lineTo(0, -r);
-                for (const f of [0.35, 0.6, 0.82]) { const L = r * (0.32 - f * 0.18); a.moveTo(0, -r * f); a.lineTo(-L, -r * f - L); a.moveTo(0, -r * f); a.lineTo(L, -r * f - L); }
+                a.beginPath(); a.moveTo(0, 0); a.lineTo(0, -r * q);
+                for (const f of [0.35, 0.6, 0.82]) {
+                    const b = clamp((q - f) / 0.18); if (b <= 0) continue;
+                    const L = r * (0.32 - f * 0.18) * b; a.moveTo(0, -r * f); a.lineTo(-L, -r * f - L); a.moveTo(0, -r * f); a.lineTo(L, -r * f - L);
+                }
                 a.stroke(); a.restore();
+            }
+            if (d < 1) { // 笔尖
+                const i = Math.min(5, Math.floor(d * 6)), q = clamp(d * 6 - i), an = i * Math.PI / 3;
+                a.fillStyle = `rgba(30,28,36,${0.8 * k})`; a.beginPath(); a.arc(Math.sin(an) * r * q, -Math.cos(an) * r * q, 1.8, 0, Math.PI * 2); a.fill();
             }
             a.fillStyle = `rgba(224,69,122,${0.5 * k})`; a.beginPath(); a.arc(0, 0, r * 0.08, 0, Math.PI * 2); a.fill();
             a.restore();
@@ -209,8 +219,21 @@ void main() {
                 a.shadowColor = 'rgba(0,0,0,0.12)'; a.shadowBlur = 10; a.shadowOffsetY = 3;
                 a.fillStyle = '#fbfaf7'; a.fillRect(-cw / 2, -ch / 2, cw, ch); a.shadowColor = 'transparent';
                 a.font = font('mono', 7, 700); a.fillStyle = FAINT; a.fillText('SPECIMEN 001  ·  SNOW CRYSTAL SKETCH (6x)', -cw / 2 + 8, -ch / 2 + 14);
-                const melt = prog(p, 0.55, 0.9);
-                snowflake(a, 0, 4, Math.min(cw, ch) * 0.3 * (1 - melt * 0.7), 1 - melt * 0.85);
+                const melt = prog(p, 0.55, 0.9), fr = Math.min(cw, ch) * 0.3;
+                snowflake(a, 0, 4, fr * (1 - melt * 0.7), 1 - melt * 0.85, prog(lt, 0.3, 2.6, ease.inOutSine));
+                // 化的时候从雪花往下淌几道水痕，水珠顺着纸往下滑
+                if (melt > 0) {
+                    const rr = fr * (1 - melt * 0.7);
+                    for (let i = 0; i < 3; i += 1) {
+                        const dx = [-0.45, 0.12, 0.6][i] * rr, sp = [1.5, 2.2, 1.2][i], q = clamp(melt * sp - i * 0.15);
+                        if (q <= 0) continue;
+                        const y1 = 4 + rr * [0.55, 0.85, 0.4][i], y2 = y1 + (ch / 2 - y1 - 12) * ease.inOutSine(q) * [1, 0.7, 0.85][i];
+                        const g = a.createLinearGradient(0, y1, 0, y2); g.addColorStop(0, 'rgba(110,160,210,0)'); g.addColorStop(1, 'rgba(110,160,210,0.3)');
+                        a.strokeStyle = g; a.lineWidth = 2;
+                        a.beginPath(); a.moveTo(dx, y1); a.quadraticCurveTo(dx + 3, (y1 + y2) / 2, dx + Math.sin(i * 2.1) * 2, y2); a.stroke();
+                        a.fillStyle = 'rgba(120,175,225,0.6)'; a.beginPath(); a.ellipse(dx + Math.sin(i * 2.1) * 2, y2 + 1, 2.4, 3.2, 0, 0, Math.PI * 2); a.fill();
+                    }
+                }
                 a.fillStyle = 'rgba(236,222,190,0.75)';
                 a.save(); a.translate(-cw / 2 + 6, -ch / 2 - 2); a.rotate(-0.6); a.fillRect(-22, -7, 44, 14); a.restore();
                 a.save(); a.translate(cw / 2 - 6, ch / 2 + 2); a.rotate(-0.6); a.fillRect(-22, -7, 44, 14); a.restore();
