@@ -249,6 +249,8 @@
             const f = buildF(frame, entry, s);
             let post = {};
             try {
+                const E = global.MusicStageMvEngine;
+                if (E?.live) { E.live.t = f.t; E.live.power = f.audio?.power || 0; }
                 if (plate) post = plate.render(f, eng.hdr) || {};
                 else eng.clear(eng.hdr, [0.01, 0.01, 0.02]);
             } catch (error) {

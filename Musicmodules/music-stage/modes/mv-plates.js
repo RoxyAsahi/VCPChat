@@ -147,7 +147,7 @@ void main() {
         return { rec, key: fbKey, opts: fbOpts, art: cel(eng, rec, fbKey, fbOpts) };
     };
     // 画平涂人物：外发光（模糊同形）先垫在人物后面，人物本身不加亮，颜色保持平涂原样
-    const drawCel = (a, b, art, x, y, w, h, { glow = 0.5, alpha = 1, tint = '#ffd2e4' } = {}) => {
+    const drawCel = (a, b, art, x, y, w, h, { glow = 0.5, alpha = 1, tint = '#ffd2e4', sway = 1 } = {}) => {
         if (!art) return;
         const s = w / art.w, p = art.pad * s;
         if (glow > 0) {
@@ -162,7 +162,7 @@ void main() {
             }
             a.save(); a.globalAlpha = glow * alpha; a.drawImage(art.tinted, x - p, y - p, w + p * 2, h + p * 2); a.restore();
         }
-        a.save(); a.globalAlpha = alpha; a.drawImage(art.canvas, x, y, w, h); a.restore();
+        a.save(); a.globalAlpha = alpha; E.liveDraw(a, art.canvas, x, y, w, h, sway); a.restore();
         void b;
     };
 
@@ -296,6 +296,7 @@ void main() {
     register('title', (ctx) => {
         const { eng } = ctx;
         const bg = nightBg(eng);
+        let offs = null;
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
@@ -308,8 +309,8 @@ void main() {
                 const art = fig.art;
                 const dur = Math.max(4, f.entry.end - f.entry.start);
                 // 跟原版一样慢：先只有流星，再一笔笔描出线稿，最后才上色（前奏短就按比例压缩）
-                const draw = prog(lt, Math.min(1.6, dur * 0.12), dur * 0.6, ease.inOutCubic);
-                const fill = prog(lt, dur * 0.62, dur * 0.8, ease.inOutSine);
+                const draw = prog(lt, Math.min(1.6, dur * 0.12), dur * 0.58, ease.inOutSine);
+                const fill = prog(lt, dur * 0.56, dur * 0.86, ease.inOutSine);
                 const h = H * 0.86, w = art ? h * art.w / art.h : h * 0.6;
                 const x = W * 0.06, y = H * 0.1;
                 // 一颗流星从左边沿着弧线划上来，留下一道慢慢褪掉的青色轨迹，头上一颗粉色星（原版开场头几秒只有它）
@@ -330,13 +331,55 @@ void main() {
                     const hg = b.createRadialGradient(hx, hy, 0, hx, hy, 16); hg.addColorStop(0, 'rgba(255,255,255,1)'); hg.addColorStop(0.35, rgba('pink', 0.9)); hg.addColorStop(1, rgba('pink', 0));
                     b.globalAlpha = fade; b.fillStyle = hg; b.beginPath(); b.arc(hx, hy, 16, 0, Math.PI * 2); b.fill(); b.globalAlpha = 1;
                 }
-                if (line && fill < 1) {
-                    b.save(); b.globalAlpha = 1 - fill;
-                    b.beginPath(); b.rect(x - 10, y - 10, w + 20, (h + 20) * draw); b.clip();
-                    b.drawImage(line.tinted, x, y, w, h);
-                    b.restore();
+                // 先一笔笔把线稿画出来（笔尖带一颗亮点），再从上往下慢慢铺上颜色，线最后才退掉
+                const tr = line && eng.derive(fig.rec, `trace:${fig.key}`, () => E.tracePaths(line));
+                let pen = null, nDone = 0;
+                if (tr && fill < 1) {
+                    let left = draw * tr.total;
+                    b.lineJoin = 'round'; b.lineCap = 'round';
+                    const pass = (lw, col) => {
+                        b.strokeStyle = col; b.lineWidth = lw; b.beginPath();
+                        let rem = left; nDone = 0;
+                        for (let i = 0; i < tr.paths.length && rem > 0; i += 1) {
+                            const q = tr.paths[i];
+                            b.moveTo(x + q[0] * w, y + q[1] * h);
+                            for (let j = 2; j < q.length && rem > 0; j += 2) {
+                                const sl = Math.hypot((q[j] - q[j - 2]) * tr.tw, (q[j + 1] - q[j - 1]) * tr.th);
+                                const u = Math.min(1, rem / Math.max(1e-6, sl));
+                                const ex = x + (q[j - 2] + (q[j] - q[j - 2]) * u) * w, ey = y + (q[j - 1] + (q[j + 1] - q[j - 1]) * u) * h;
+                                b.lineTo(ex, ey); rem -= sl; pen = [ex, ey];
+                            }
+                            if (rem > 0) nDone = i + 1;
+                        }
+                        b.stroke();
+                    };
+                    const la0 = 1 - fill * 0.85;
+                    pass(4.2, rgba('cyan', 0.16 * la0)); pass(1.5, rgba('cyan', 0.95 * la0));
+                    if (pen && draw < 1) {
+                        const pg = b.createRadialGradient(pen[0], pen[1], 0, pen[0], pen[1], 18); pg.addColorStop(0, 'rgba(255,255,255,1)'); pg.addColorStop(0.3, rgba('pink', 0.85)); pg.addColorStop(1, rgba('pink', 0));
+                        b.fillStyle = pg; b.beginPath(); b.arc(pen[0], pen[1], 18, 0, Math.PI * 2); b.fill();
+                    }
+                    const code = `[portrait][style=NV-01, layers=${tr.paths.length}]`;
+                    const code2 = `trace :: ${Math.min(nDone, tr.paths.length)}/${tr.paths.length} strokes  //  fill ${Math.round(fill * 100)}%`;
+                    const ck = prog(lt, 0.3, 1.6);
+                    hud.label(a, code.slice(0, Math.ceil(code.length * ck)), x + 12, y + 14, { size: 10, colour: rgba('cyan', 0.75) });
+                    hud.label(a, code2, x + 12, y + 28, { size: 10, colour: rgba('cyan', 0.55 * ck) });
+                } else if (line && fill < 1) {
+                    b.save(); b.globalAlpha = 1 - fill; b.beginPath(); b.rect(x - 10, y - 10, w + 20, (h + 20) * draw); b.clip();
+                    b.drawImage(line.tinted, x, y, w, h); b.restore();
                 }
-                if (art && fill > 0) drawCel(a, b, art, x, y, w, h, { glow: 0.5, alpha: fill });
+                if (art && fill > 0 && fill < 1) {
+                    // 上色：先画到离屏层，再用一道从头顶往下推的软边渐变遮罩
+                    const oc = offs || (offs = [document.createElement('canvas'), document.createElement('canvas')]);
+                    const ox = oc.map((cv) => { if (cv.width !== a.canvas.width || cv.height !== a.canvas.height) { cv.width = a.canvas.width; cv.height = a.canvas.height; } const g = cv.getContext('2d'); g.setTransform(a.getTransform()); g.clearRect(0, 0, W, H); return g; });
+                    drawCel(ox[0], ox[1], art, x, y, w, h, { glow: 0.5 });
+                    const band = h * 0.22, yF = y - band + (h + band * 2) * fill;
+                    ox.forEach((g, i) => {
+                        const gr = g.createLinearGradient(0, yF - band, 0, yF); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+                        g.globalCompositeOperation = 'destination-in'; g.fillStyle = gr; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over';
+                        const dst = i ? b : a; dst.save(); dst.setTransform(1, 0, 0, 1, 0, 0); dst.drawImage(oc[i], 0, 0); dst.restore();
+                    });
+                } else if (art && fill >= 1) drawCel(a, b, art, x, y, w, h, { glow: 0.5 });
                 // 标题块
                 const tx = W * 0.56, maxW = W * 0.38;
                 // 右边先出小字、波形和数据表，曲名等线稿描到一半才亮（原版的顺序）

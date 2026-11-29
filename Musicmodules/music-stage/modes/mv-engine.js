@@ -575,6 +575,122 @@ void main() {
         return { canvas: c, w, h };
     };
 
+    // 把线稿（lineArt 的结果）描成一笔笔折线：二值化 → 顺着相邻像素串成链 → RDP 化简成带棱角的折线。
+    // 返回 { paths: [[x0,y0,x1,y1,...] 归一化 0..1], lens: 每笔长度, total }，按笔画最高点从上往下排，片头逐笔描出来用
+    const tracePaths = (line, { height = 420, eps = 1.3, minPts = 8 } = {}) => {
+        const h = Math.min(height, line.h), w = Math.max(1, Math.round(line.w * h / line.h));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(line.canvas, 0, 0, w, h);
+        const src = g.getImageData(0, 0, w, h).data;
+        const on = new Uint8Array(w * h), seen = new Uint8Array(w * h);
+        for (let i = 0; i < on.length; i += 1) on[i] = src[i * 4 + 3] > 90 ? 1 : 0;
+        const mark = (x, y) => { for (let dy = -1; dy <= 1; dy += 1) for (let dx = -1; dx <= 1; dx += 1) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < w && yy < h) seen[yy * w + xx] = 1; } };
+        const RING = [];
+        for (let dy = -2; dy <= 2; dy += 1) for (let dx = -2; dx <= 2; dx += 1) if (Math.max(Math.abs(dx), Math.abs(dy)) === 2) RING.push([dx, dy]);
+        const rdp = (pts, a, b, out) => {
+            let md = 0, mi = -1;
+            const ax = pts[a * 2], ay = pts[a * 2 + 1], bx = pts[b * 2], by = pts[b * 2 + 1];
+            const L = Math.hypot(bx - ax, by - ay) || 1;
+            for (let i = a + 1; i < b; i += 1) { const d = Math.abs((bx - ax) * (ay - pts[i * 2 + 1]) - (ax - pts[i * 2]) * (by - ay)) / L; if (d > md) { md = d; mi = i; } }
+            if (md > eps) { rdp(pts, a, mi, out); rdp(pts, mi, b, out); } else out.push(bx, by);
+        };
+        const paths = [];
+        for (let y0 = 0; y0 < h; y0 += 1) {
+            for (let x0 = 0; x0 < w; x0 += 1) {
+                if (!on[y0 * w + x0] || seen[y0 * w + x0]) continue;
+                const pts = [x0, y0];
+                let x = x0, y = y0, px = 0, py = 1;
+                mark(x, y);
+                for (let guard = 0; guard < 4000; guard += 1) {
+                    let best = null, bs = -9;
+                    for (const [dx, dy] of RING) {
+                        const xx = x + dx, yy = y + dy;
+                        if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+                        const k = yy * w + xx;
+                        if (!on[k] || seen[k]) continue;
+                        const sc = (dx * px + dy * py) / 2;
+                        if (sc > bs) { bs = sc; best = [dx, dy]; }
+                    }
+                    if (!best) break;
+                    x += best[0]; y += best[1]; px = best[0] / 2; py = best[1] / 2;
+                    pts.push(x, y); mark(x, y);
+                }
+                if (pts.length / 2 < minPts) continue;
+                const out = [pts[0], pts[1]];
+                rdp(pts, 0, pts.length / 2 - 1, out);
+                let top = 1;
+                for (let i = 0; i < out.length; i += 2) { out[i] /= w; out[i + 1] /= h; top = Math.min(top, out[i + 1]); }
+                paths.push({ p: out, top });
+            }
+        }
+        paths.sort((a, b) => a.top - b.top);
+        const lens = paths.map(({ p }) => { let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot((p[i] - p[i - 2]) * w, (p[i + 1] - p[i - 1]) * h); return l; });
+        return { paths: paths.map(q => q.p), lens, total: lens.reduce((s, v) => s + v, 0), tw: w, th: h };
+    };
+
+    // 让插画局部动起来：把头发（棕色块）拆成单独一层，按横条切开画，越往下的发尾左右飘得越多；
+    // 身体不动，只带一点呼吸起伏。live.t 由管理器每帧写入；amp=0 就是原来的静态画法
+    const live = { t: 0, power: 0 };
+    const splits = new WeakMap();
+    const splitHair = (img) => {
+        if (splits.has(img)) return splits.get(img);
+        let out = null;
+        try {
+            const w = img.width, h = img.height;
+            const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+            const body = mk(), hair = mk();
+            const gb = body.getContext('2d', { willReadFrequently: true });
+            gb.drawImage(img, 0, 0);
+            const src = gb.getImageData(0, 0, w, h);
+            const hd = new ImageData(w, h), d = src.data, o = hd.data;
+            let m = new Uint8Array(w * h), n = 0;
+            for (let i = 0, j = 0; i < d.length; i += 4, j += 1) {
+                const r = d[i], g = d[i + 1], b = d[i + 2], mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+                const sat = mx ? (mx - mn) / mx : 0;
+                // 棕发：偏红黄、中低亮度、有饱和度（肤色太亮、黑白衣服没饱和度，都不算）
+                if (d[i + 3] > 8 && r >= g && g >= b - 6 && sat > 0.2 && mx > 30 && mx < 225 && r - b > 20) m[j] = 1;
+            }
+            // 闭运算把发丝里的高光、阴影小洞补上，免得一飘就露出碎点
+            const R = Math.max(2, Math.round(h / 300));
+            const pass = (src2, keep) => {
+                const t1 = new Uint8Array(w * h), t2 = new Uint8Array(w * h);
+                for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { let v = keep; for (let k = -R; k <= R && v === keep; k += 1) { const xx = Math.min(w - 1, Math.max(0, x + k)); if (src2[y * w + xx] !== keep) v = 1 - keep; } t1[y * w + x] = v; }
+                for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { let v = keep; for (let k = -R; k <= R && v === keep; k += 1) { const yy = Math.min(h - 1, Math.max(0, y + k)); if (t1[yy * w + x] !== keep) v = 1 - keep; } t2[y * w + x] = v; }
+                return t2;
+            };
+            m = pass(pass(m, 0), 1);
+            for (let i = 0, j = 0; i < d.length; i += 4, j += 1) {
+                if (m[j] && d[i + 3] > 8) { o[i] = d[i]; o[i + 1] = d[i + 1]; o[i + 2] = d[i + 2]; o[i + 3] = d[i + 3]; d[i + 3] = 0; n += 1; }
+            }
+            if (n > w * h * 0.02) {
+                gb.putImageData(src, 0, 0);
+                hair.getContext('2d').putImageData(hd, 0, 0);
+                out = { body, hair };
+            }
+        } catch (error) { out = null; }
+        splits.set(img, out);
+        return out;
+    };
+    const strips = (g, img, x, y, w, h, amp, from) => {
+        const t = live.t, N = 28, iw = img.width, ih = img.height;
+        for (let i = 0; i < N; i += 1) {
+            const v = (i + 0.5) / N;
+            const k = Math.pow(Math.max(0, (v - from) / (1 - from)), 1.3);
+            const dx = (Math.sin(t * 1.4 - v * 4.2) * 0.02 + Math.sin(t * 0.73 - v * 2.3 + 1.3) * 0.01) * w * k * amp * (1 + live.power * 0.5);
+            g.drawImage(img, 0, i * ih / N, iw, ih / N + 1, x + dx, y + i * h / N, w, h / N + 1.2);
+        }
+    };
+    const liveDraw = (g, img, x, y, w, h, amp = 1) => {
+        if (!(amp > 0)) { g.drawImage(img, x, y, w, h); return; }
+        const br = 0.004 * Math.sin(live.t * 1.5) * amp;
+        const H2 = h * (1 + br), Y2 = y - h * br;
+        const sp = splitHair(img);
+        if (!sp) { strips(g, img, x, Y2, w, H2, amp * 0.35, 0.3); return; }
+        g.drawImage(sp.body, x, Y2, w, H2);
+        strips(g, sp.hair, x, Y2, w, H2, amp, 0.18);
+    };
+
     // 边缘磨平：模糊几遍再收成硬边（像剪纸一样干净，发丝缝里的碎点被并掉）
     const smoothAlpha = (alpha, w, h, passes) => {
         let a = alpha;
@@ -770,6 +886,6 @@ void main() {
         createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
         clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
         graphemes, isLatin, readable, wordsOf, fit, wrap,
-        lineArt, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
+        lineArt, tracePaths, live, liveDraw, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
     });
 })(window);
