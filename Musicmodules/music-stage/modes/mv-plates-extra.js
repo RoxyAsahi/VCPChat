@@ -184,6 +184,7 @@ void main() {
     gl_FragColor = vec4(col, 1.0);
 }`, {});
         let cache = { key: null, segs: null };
+        const CURL = 0.5;
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
@@ -204,20 +205,22 @@ void main() {
                     const ang = rot + arm * Math.PI / 3 - Math.PI / 2;
                     const ca = Math.cos(ang), sa = Math.sin(ang);
                     b.strokeStyle = rgba(c, 0.95);
+                    // 越往外越往一边卷（原版六条枝是带点旋涡感的弧，不是笔直的）
+                    const pt = (x, y) => { const r = Math.hypot(x, y), cw = Math.cos(CURL * r), sw = Math.sin(CURL * r), X = x * cw - y * sw, Y = x * sw + y * cw; return [cx + (X * ca - Y * sa) * rad, cy + (X * sa + Y * ca) * rad]; };
                     cache.segs.forEach((sg) => {
                         if (sg.d0 > g) return;
                         const u = Math.min(1, (g - sg.d0) / Math.max(0.001, sg.d1 - sg.d0));
                         const ex = sg.x0 + (sg.x1 - sg.x0) * u, ey = sg.y0 + (sg.y1 - sg.y0) * u;
                         b.lineWidth = Math.max(0.8, 2.2 - sg.depth * 0.55);
                         b.beginPath();
-                        b.moveTo(cx + (sg.x0 * ca - sg.y0 * sa) * rad, cy + (sg.x0 * sa + sg.y0 * ca) * rad);
-                        b.lineTo(cx + (ex * ca - ey * sa) * rad, cy + (ex * sa + ey * ca) * rad);
+                        const n = sg.depth ? 1 : 6;
+                        for (let j = 0; j <= n; j += 1) { const [px, py] = pt(sg.x0 + (ex - sg.x0) * j / n, sg.y0 + (ey - sg.y0) * j / n); if (j) b.lineTo(px, py); else b.moveTo(px, py); }
                         b.stroke();
-                        if (u < 1 && tipsN < 90) { tips[tipsN++] = [cx + (ex * ca - ey * sa) * rad, cy + (ex * sa + ey * ca) * rad]; }
+                        if (u < 1 && tipsN < 90) { tips[tipsN++] = pt(ex, ey); }
                     });
                     // 长完以后，一颗光点沿主枝从中心往外跑（每 2 秒一趟）
                     const q = (t * 0.5 + arm * 0.08) % 1;
-                    if (g >= 1.2) tips[tipsN++] = [cx + Math.cos(ang) * q * rad * 0.95, cy + Math.sin(ang) * q * rad * 0.95, 1 - q];
+                    if (g >= 1.2) { const qq = q * 0.95, ang2 = ang + CURL * qq; tips[tipsN++] = [cx + Math.cos(ang2) * qq * rad, cy + Math.sin(ang2) * qq * rad, 1 - q]; }
                 }
                 // 正在长的枝尖亮一点（结晶的生长前沿）
                 for (let n = 0; n < tipsN; n += 1) {
