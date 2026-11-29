@@ -100,9 +100,9 @@ void main() {
 uniform vec2 uC;
 void main() {
     vec2 px = fragPx();
-    vec3 col = vec3(0.016, 0.014, 0.02);
+    vec3 col = vec3(0.005, 0.0045, 0.007);
     float r = length(px - uC);
-    col += vec3(0.022, 0.008, 0.016) * exp(-r * r / 160000.0);
+    col += vec3(0.014, 0.005, 0.01) * exp(-r * r / 160000.0);
     gl_FragColor = vec4(col, 1.0);
 }`, { uC: { value: new T.Vector2() } });
 
