@@ -76,7 +76,7 @@
 
     // 霓虹线稿：上半身（头到胸）或全身，青 → 粉渐变
     const neon = (eng, rec, key, opts, stops) => eng.derive(rec, `neon:${key}`, (img) => {
-        const art = (E.inkArt || E.lineArt)(img, opts);
+        const art = opts?.lineImg ? E.lineCrop(opts.lineImg, opts) : (E.inkArt || E.lineArt)(img, opts);
         return { ...art, tinted: E.tintCanvas(art.canvas, stops, Math.PI * 0.35) };
     });
     const solid = (eng, rec, key, colour, opts) => eng.derive(rec, `solid:${key}`, img => E.silhouette(img, colour, opts));
@@ -140,8 +140,11 @@ void main() {
     const figure = (ctx, eng, key, fbKey, fbOpts) => {
         const il = ctx.art?.[key];
         if (il?.ready) {
-            const opts = { crop: alphaBox(il), height: 1200, colours: 24, clean: true };
-            return { rec: il, key: `il:${key}`, opts, art: cel(eng, il, `il:${key}`, opts) };
+            const ln = ctx.art?.[`${key}Line`];
+            const opts = { crop: alphaBox(il), height: 1200, colours: 24, clean: true, lineImg: ln?.ready ? ln.img : null };
+            const art = cel(eng, il, `il:${key}`, opts);
+            if (art && opts.lineImg) art.lineSrc = { img: opts.lineImg, crop: opts.crop };
+            return { rec: il, key: `il:${key}${opts.lineImg ? ':L' : ''}`, opts, art };
         }
         const rec = ctx.art?.maid;
         return { rec, key: fbKey, opts: fbOpts, art: cel(eng, rec, fbKey, fbOpts) };

@@ -754,11 +754,25 @@ void main() {
         return { canvas: c, w: ink.w, h: ink.h };
     };
 
+    // 画好的对齐线稿（透明底黑线）：按和彩色图一样的裁切读出来
+    const lineCrop = (img, { crop = [0, 0, 1, 1], height = 900 } = {}) => {
+        // 不走 readCrop：它会清掉不连在主体上的小块，线稿里断开的线会被删
+        const sx = crop[0] * img.width, sy = crop[1] * img.height, sw = (crop[2] - crop[0]) * img.width, sh = (crop[3] - crop[1]) * img.height;
+        const h = Math.round(height), w = Math.round(h * sw / sh);
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+        return { canvas: c, w, h };
+    };
+
     // 逐笔描线再上色：先按笔画把线稿一笔笔画出来（笔尖带亮点），再把 plain() 画好的平涂从上往下用软边推出来，线最后退掉。
     // 片头和「前奏太短」时开场的第一镜都用它
     let offs = null;
     const revealCel = (a, b, art, x, y, w, h, draw, fill, plain, { label = true } = {}) => {
-        if (!art.trace) art.trace = tracePaths(inkLines(art.canvas), { height: 520, minLen: 22, keep: 220 });
+        const from = art.lineSrc ? 'line' : 'ink';
+        if (!art.trace || art.traceFrom !== from) {
+            art.trace = tracePaths(art.lineSrc ? lineCrop(art.lineSrc.img, { crop: art.lineSrc.crop, height: 640 }) : inkLines(art.canvas), { height: 520, minLen: 22, keep: 220 });
+            art.traceFrom = from;
+        }
         const tr = art.trace;
         let pen = null, done = 0;
         if (fill < 1) {
@@ -1034,6 +1048,6 @@ void main() {
         createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
         clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
         graphemes, isLatin, readable, wordsOf, fit, wrap,
-        lineArt, inkArt, tracePaths, revealCel, live, liveDraw, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
+        lineArt, inkArt, lineCrop, tracePaths, revealCel, live, liveDraw, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
     });
 })(window);

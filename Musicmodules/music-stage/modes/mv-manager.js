@@ -35,7 +35,15 @@
         city: '../assets/deskpet/nova/mv/bg-city.png',
         handsReach: '../assets/deskpet/nova/mv/hands-reach.png',
         novaSketch: '../assets/deskpet/nova/mv/nova-sketch.png',
-        letterPaper: '../assets/deskpet/nova/mv/letter-paper.png'
+        letterPaper: '../assets/deskpet/nova/mv/letter-paper.png',
+        // 对齐的线稿（可选）：逐笔描线、霓虹线稿人优先用它
+        bustSideLine: '../assets/deskpet/nova/mv/line/bust-side.png',
+        bustFrontLine: '../assets/deskpet/nova/mv/line/bust-front.png',
+        standFullLine: '../assets/deskpet/nova/mv/line/stand-full.png',
+        flyFullLine: '../assets/deskpet/nova/mv/line/fly-full.png',
+        runFullLine: '../assets/deskpet/nova/mv/line/run-full.png',
+        withCatLine: '../assets/deskpet/nova/mv/line/with-cat.png',
+        touchSnowLine: '../assets/deskpet/nova/mv/line/touch-snow.png'
     });
 
     // 同一套核心的两个舞台：只差分镜库（mv-director.js 的 STYLES）
