@@ -432,8 +432,9 @@ void main() {
     if (px.y > hy) {
         float d = (px.y - hy) / (uRes.y / uScale - hy);
         col = mix(vec3(0.01, 0.016, 0.036), vec3(0.004, 0.006, 0.016), d);
-        float w = sin(px.y * 0.7 - uT * 1.2 + sin(px.x * 0.008 + uT * 0.2) * 3.0);
-        col += vec3(0.03, 0.05, 0.1) * smoothstep(0.94, 1.0, w) * (1.0 - d * 0.6);
+        // 平静的暗水：只有很淡的大块微光慢慢晃（不画密密的横纹）
+        float n = fbm(vec2(px.x * 0.003, px.y * 0.022 / (0.2 + d) - uT * 0.12));
+        col += vec3(0.016, 0.028, 0.06) * smoothstep(0.5, 0.85, n) * (1.0 - d * 0.7);
         // 星星在水里的倒影
         float rx = abs(px.x - uStar.x);
         col += vec3(0.4, 0.6, 1.0) * exp(-rx * rx / 30.0) * exp(-(px.y - hy) / 160.0) * 0.12 * (0.6 + 0.4 * sin(px.y * 0.5 - uT * 3.0));
