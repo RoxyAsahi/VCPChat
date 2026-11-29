@@ -186,8 +186,9 @@ void main() {
                 if (cache.key !== f.entry.index) cache = { key: f.entry.index, segs: flakeSegments(1000 + f.entry.index * 7) };
                 const cx = W * 0.7, cy = H * 0.5, rad = H * 0.44;
                 const dur = Math.max(3, f.entry.end - f.entry.start);
-                const g = prog(lt, 0.1, Math.min(dur * 0.7, 5), ease.outCubic) * 1.25;
-                const rot = t * 0.03;
+                // 原版雪花大约一秒半就从中心长满，之后才慢慢转起来
+                const g = prog(lt, 0.1, Math.min(dur * 0.5, 1.9), ease.outCubic) * 1.25;
+                const rot = t * 0.02 + prog(lt, 1.9, Math.max(2.5, dur), ease.inCubic) * 0.5;
                 const tips = []; let tipsN = 0;
                 b.lineCap = 'round';
                 for (let arm = 0; arm < 6; arm += 1) {
@@ -504,7 +505,7 @@ void main() {
                 const dur = Math.max(3, f.entry.end - f.entry.start);
                 const star = [W * 0.5, H * (v === 1 ? 0.56 : 0.64)];
                 // 飞向星的小 Nova 落进星里那一下，星芒猛地涨一下
-                const dive = prog(lt, dur * 0.12, dur * 0.62, ease.inQuad), hit = v === 1 ? clamp(1 - Math.abs(lt - dur * 0.62) / 0.5) : 0;
+                const dive = prog(lt, dur * 0.12, dur * 0.62, ease.inCubic), hit = v === 1 ? clamp(1 - Math.abs(lt - dur * 0.62) / 0.5) : 0;
                 const flare = 0.8 + f.audio.impact * 0.8 + Math.sin(t * 1.7) * 0.08 + prog(lt, 0, 0.6) * 0.2 + hit * 0.9;
                 // 后半镜头大幅横滚（原版云海这一镜云层整片斜过去）
                 const roll = -prog(lt, dur * 0.5, dur, ease.inOutSine) * 0.36;

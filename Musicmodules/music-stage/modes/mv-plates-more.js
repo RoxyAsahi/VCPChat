@@ -252,7 +252,7 @@ void main() {
                 // 雪花速写先缩成一颗水滴（0.5..0.66），水滴从卡片里掉出去（0.66..0.74），落点溅开、长芽、开花
                 const melt = prog(p, 0.5, 0.66, ease.inOutSine), fr = Math.min(cw, ch) * 0.3, dr = Math.min(cw, ch) * 0.045;
                 if (melt < 1) snowflake(a, 0, 4, fr * (1 - melt), 1 - melt * 0.6, prog(lt, 0.3, 2.6, ease.inOutSine));
-                const fall = prog(p, 0.66, 0.74, ease.inQuad);
+                const fall = prog(p, 0.66, 0.74, ease.inCubic);
                 if (melt > 0.3 && fall <= 0) drop(a, 0, 4 - dr * 0.4, dr * prog(melt, 0.3, 1, ease.outBack), 1, 1);
                 if (melt > 0.6 && fall < 1) { a.fillStyle = `rgba(110,160,210,${0.18 * (1 - fall)})`; a.beginPath(); a.ellipse(0, 4 + dr * 1.3, dr * 1.8, dr * 0.5, 0, 0, Math.PI * 2); a.fill(); }
                 a.fillStyle = 'rgba(236,222,190,0.75)';
