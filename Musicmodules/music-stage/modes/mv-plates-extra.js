@@ -759,6 +759,17 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                     b.lineTo(tx + Math.cos(an - sp) * L, ty + Math.sin(an - sp) * L); b.lineTo(tx + Math.cos(an + sp) * L, ty + Math.sin(an + sp) * L); b.fill();
                     // 压暗一层夜色，让窗灯更突出
                     a.fillStyle = 'rgba(4,8,30,0.32)'; a.fillRect(0, 0, W, H);
+                    // 后半镜：一颗粉色的星从天文台后面慢慢升起来，身后拖一道淡淡的光痕
+                    const rs = prog(lt, Math.max(4, f.entry.end - f.entry.start) * 0.45, Math.max(4, f.entry.end - f.entry.start), ease.outCubic);
+                    if (rs > 0) {
+                        const px = tx + W * 0.01 + rs * W * 0.03, py = ty - H * 0.03 - rs * H * 0.36, fl = prog(rs, 0, 0.25) * (0.85 + 0.15 * Math.sin(t * 3));
+                        const tr = b.createLinearGradient(px, py, px - W * 0.03 * rs, ty - H * 0.03); tr.addColorStop(0, rgba('pink', 0.35 * fl)); tr.addColorStop(1, rgba('pink', 0));
+                        b.strokeStyle = tr; b.lineWidth = 3; b.beginPath(); b.moveTo(px, py); b.lineTo(px - W * 0.03 * rs, ty - H * 0.03); b.stroke();
+                        const gs = b.createRadialGradient(px, py, 0, px, py, H * 0.06); gs.addColorStop(0, `rgba(255,240,248,${fl})`); gs.addColorStop(0.15, rgba('pink', 0.8 * fl)); gs.addColorStop(1, rgba('pink', 0));
+                        b.fillStyle = gs; b.fillRect(px - H * 0.06, py - H * 0.06, H * 0.12, H * 0.12);
+                        const L = H * (0.05 + 0.02 * f.audio.impact); b.strokeStyle = `rgba(255,215,235,${0.8 * fl})`; b.lineWidth = 1.2;
+                        b.beginPath(); b.moveTo(px - L, py); b.lineTo(px + L, py); b.moveTo(px, py - L * 0.7); b.lineTo(px, py + L * 0.7); b.stroke();
+                    }
                     // 远处窗灯闪一闪
                     const R = P.util.rng(f.entry.index * 5 + 1);
                     for (let i = 0; i < 14; i += 1) {
