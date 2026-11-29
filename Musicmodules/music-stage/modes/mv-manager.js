@@ -265,10 +265,11 @@
                     if (plate) {
                         const f = buildF({ ...latestFrame, playbackTime: entry.start + Math.min(1, (entry.end - entry.start) / 2), currentLineIndex: -1 }, entry, settings(), true);
                         if (live) { E.live.t = f.t; E.live.power = 0; E.live.reveal = null; }
+                        eng.setQuiet(true);
                         plate.render(f, eng.hdr);
                     }
                 } catch (_) { /* 预热失败不要紧，正式画到这一镜时会再报 */ }
-                finally { if (live) Object.assign(E.live, live); }
+                finally { eng.setQuiet(false); if (live) Object.assign(E.live, live); }
             }
             if (warm.queue.length) warm.handle = idle(warmStep);
         };

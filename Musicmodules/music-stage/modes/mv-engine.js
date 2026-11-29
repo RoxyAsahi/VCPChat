@@ -232,7 +232,9 @@ float pxLine(float d, float w) { float aa = 0.75 / uScale; return 1.0 - smoothst
                 this.canvas = document.createElement('canvas');
                 this.ctx = this.canvas.getContext('2d');
                 this.tex = new T.CanvasTexture(this.canvas);
-                this.tex.colorSpace = T.SRGBColorSpace;
+                // 存成普通 RGBA8、在合成着色器里自己解 sRGB：浏览器把 2D 画布传成纹理时只有这种格式走显卡内拷贝，
+                // 存成 sRGB 格式会退回「读回内存再上传」，每帧两张整幅画布能把显卡进程压满、整页卡死
+                this.tex.colorSpace = T.NoColorSpace ?? '';
                 this.tex.premultiplyAlpha = true;
                 this.tex.generateMipmaps = false;
                 this.tex.minFilter = T.LinearFilter;
@@ -255,13 +257,17 @@ float pxLine(float d, float w) { float aa = 0.75 / uScale; return 1.0 - smoothst
                 c.textAlign = 'left';
                 return c;
             }
-            upload() { this.tex.needsUpdate = true; return this.tex; }
+            upload() { if (!quiet) this.tex.needsUpdate = true; return this.tex; }
         }
         const layers = [new Layer(), new Layer()];
+        // 预热时（后台先画别的镜头）不上传 2D 层：那一帧的结果本来就不显示
+        let quiet = false;
+        const setQuiet = (v) => { quiet = Boolean(v); };
 
         const compSrc = `
 uniform sampler2D tSrc; uniform float uOpacity; uniform float uGain; uniform vec3 uTint;
-void main() { vec4 c = texture2D(tSrc, vUv); gl_FragColor = vec4(c.rgb * uTint * uGain, c.a) * uOpacity; }`;
+vec3 srgbDecode(vec3 c) { return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c)); }
+void main() { vec4 c = texture2D(tSrc, vUv); c.rgb = srgbDecode(c.rgb); gl_FragColor = vec4(c.rgb * uTint * uGain, c.a) * uOpacity; }`;
         const compNormal = new Pass(compSrc, { tSrc: { value: null }, uOpacity: { value: 1 }, uGain: { value: 1 }, uTint: { value: new T.Vector3(1, 1, 1) } }, 'normal');
         const compAdd = new Pass(compSrc, { tSrc: { value: null }, uOpacity: { value: 1 }, uGain: { value: 1 }, uTint: { value: new T.Vector3(1, 1, 1) } }, 'add');
         const comp = (tex, target, { mode = 'normal', opacity = 1, gain = 1, tint = [1, 1, 1] } = {}) => {
@@ -461,7 +467,7 @@ void main() {
         return {
             T, renderer, size, layers,
             get hdr() { return hdr; },
-            Pass, makeRT, comp, clear, present, resize, image, derive, render3d, dispose,
+            Pass, makeRT, comp, clear, present, resize, image, derive, render3d, dispose, setQuiet,
             track: d => { disposables.add(d); return d; }
         };
     };
