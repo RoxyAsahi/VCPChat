@@ -156,7 +156,8 @@
         // 纯音乐段：按 INTERLUDE_SHOT 秒左右切成几镜，间奏镜头轮换，别一个镜头挂半分钟
         const fillInterlude = (iStart, iEnd, si) => {
             const pool = POOLS.interlude;
-            const n = Math.max(1, Math.round((iEnd - iStart) / INTERLUDE_SHOT));
+            // 超过 15 秒左右就拆，一镜别挂到 17 秒
+            const n = Math.max(1, Math.round((iEnd - iStart) / INTERLUDE_SHOT + 0.2));
             for (let k = 0; k < n; k += 1) {
                 const c = used.get('interlude') || 0;
                 used.set('interlude', c + 1);
