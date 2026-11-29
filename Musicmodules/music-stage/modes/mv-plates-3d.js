@@ -116,8 +116,10 @@ void main() {
                 camera.setViewOffset(W, H, -W * 0.06, 0, W, H);
                 camera.updateProjectionMatrix();
                 const orbit = t * 0.1 + v * 1.7;
+                // 先快推一下，再整镜慢慢贴近，结尾圆环冲出画面（原版水晶段的机位）
                 const push = prog(lt, 0, 2.5, ease.outCubic);
-                const dist = 8.6 - push * 1.2;
+                const creep = prog(lt, 0, Math.max(4, f.entry.end - f.entry.start), ease.inOutSine);
+                const dist = 8.6 - push * 1.2 - creep * 1.6;
                 camera.position.set(Math.sin(orbit) * dist, 0.9 + Math.sin(t * 0.21) * 0.5, Math.cos(orbit) * dist);
                 camera.lookAt(0, 0, 0);
                 const spin = t * 0.32;
