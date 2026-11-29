@@ -697,7 +697,9 @@ void main() {
                 const shot = f.shot || [];
                 if (vEff === 0 && shot.length >= 2 && f.entry.end - f.entry.start > 9 && line === shot[shot.length - 1]) vEff = 2;
                 const grey = vEff === 2 ? 1 : 0;
-                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey) * (vEff === 1 ? 0.15 : 1), uGrey: grey }).render(out);
+                // 灰底只是句头一闪（原版 BO 那一下灰白不到一秒，随后退回暗底、下排 VOYAGE 在暗底上填粉）
+                const g0 = line ? line.startTime : f.entry.start, greyK = grey ? 1 - prog(t, g0 + 0.7, g0 + 1.3, ease.inOutSine) : 0;
+                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey) * (vEff === 1 ? 0.15 : 1), uGrey: greyK }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
@@ -740,7 +742,7 @@ void main() {
                         const size = rowsFit(a, rs, W * 0.84, H * 0.23, 'display', upper);
                         const gapK = upper ? 1.12 : 1.08;
                         const y0 = H * 0.44 - (rs.length - 1) * size * gapK * 0.5 + size * 0.36;
-                        rs.forEach((r, i) => typeWords(a, r, t, W / 2, y0 + i * size * gapK, { size, align: 'center', fill: rgba('bone', 1), outline: 'rgba(235,232,240,0.28)', upper }));
+                        rs.forEach((r, i) => typeWords(a, r, t, W / 2, y0 + i * size * gapK, { size, align: 'center', fill: rgba(i ? 'pink' : 'bone', 1), outline: i ? 'rgba(255,90,155,0.3)' : 'rgba(235,232,240,0.28)', upper }));
                         // 一颗粉色小光点在左上慢慢游
                         const px = W * (0.28 + 0.04 * Math.sin(t * 0.4)), py = H * (0.2 + 0.03 * Math.cos(t * 0.5));
                         const g = b.createRadialGradient(px, py, 0, px, py, 18); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, rgba('pink', 0.9)); g.addColorStop(1, rgba('pink', 0));
