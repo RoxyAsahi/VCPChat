@@ -538,7 +538,7 @@ void main() {
                     if (lt >= sw) { card = card || P.get('endcard')(ctx); return card.render({ ...f, lt: lt - sw }, out); }
                 }
                 const dark = !f.line && dur >= 14 ? clamp((lt - (sw - 0.8)) / 0.8) : 0;
-                sky.set({ uT: t, uTop: linear(f.line ? '#120a1c' : '#0c0a1c'), uBottom: linear(f.line ? '#3a1d30' : '#2a1626'), uWarm: linear('#ff9a4a').map(v => v * 0.6), uLight: [f.line ? W * 0.5 : W * 0.62, H * 0.85], uSnow: f.line ? 0.4 : 1 }).render(out);
+                sky.set({ uT: t, uTop: linear(f.line ? '#120a1c' : '#0c0a1c'), uBottom: linear(f.line ? '#3a1d30' : '#2a1626'), uWarm: f.line ? linear('#d9907a').map(v => v * 0.42) : linear('#ff9a4a').map(v => v * 0.6), uLight: [f.line ? W * 0.5 : W * 0.62, H * 0.85], uSnow: f.line ? 0.22 : 1 }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
