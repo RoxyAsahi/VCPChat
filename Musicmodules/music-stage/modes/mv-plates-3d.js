@@ -769,8 +769,10 @@ void main() {
                     let base = Math.round(H * 0.05);
                     a.save(); a.globalAlpha = k;
                     // 按屏幕上的弧长排字（原来按曲线参数走，带子陡的地方字挤、缓的地方字散，第一个字还会歪出去）
-                    const cum = [0]; for (let q = 1; q <= 120; q += 1) cum.push(cum[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]));
-                    const at = (L) => { let q = 1; while (q < 120 && cum[q] < L) q += 1; const r = clamp((L - cum[q - 1]) / Math.max(1e-3, cum[q] - cum[q - 1])); return { x: pts[q - 1][0] + (pts[q][0] - pts[q - 1][0]) * r, y: pts[q - 1][1] + (pts[q][1] - pts[q - 1][1]) * r }; };
+                    // 字排在带子下方一条平行线上，弧长也按这条线量：带子往上拱的地方内侧短，按带子本身量字会挤成一团
+                    const off = pts.map((pp, q) => { const A = pts[Math.max(0, q - 1)], B = pts[Math.min(120, q + 1)], an = Math.atan2(B[1] - A[1], B[0] - A[0]); return [pp[0] - Math.sin(an) * H * 0.07, pp[1] + Math.cos(an) * H * 0.07]; });
+                    const cum = [0]; for (let q = 1; q <= 120; q += 1) cum.push(cum[q - 1] + Math.hypot(off[q][0] - off[q - 1][0], off[q][1] - off[q - 1][1]));
+                    const at = (L) => { let q = 1; while (q < 120 && cum[q] < L) q += 1; const r = clamp((L - cum[q - 1]) / Math.max(1e-3, cum[q] - cum[q - 1])); return { x: off[q - 1][0] + (off[q][0] - off[q - 1][0]) * r, y: off[q - 1][1] + (off[q][1] - off[q - 1][1]) * r }; };
                     let L0 = 0; while (L0 < cum[120] * 0.5 && at(L0).x < W * 0.07) L0 += 4;
                     a.font = font('serif', base, 700);
                     let gw = 0; for (const w of words) for (const g of E.graphemes(w.text)) gw += a.measureText(g).width * 1.02;
@@ -786,8 +788,7 @@ void main() {
                             const cw = a.measureText(gch).width;
                             // 字的朝向取这个字左右两端连线，比取一个点的切线稳
                             const pa = at(L0), pb = at(L0 + cw), ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
-                            const nx = -Math.sin(ang), ny = Math.cos(ang);
-                            a.save(); a.translate(pa.x + nx * H * 0.07, pa.y + ny * H * 0.07); a.rotate(ang);
+                            a.save(); a.translate(pa.x, pa.y); a.rotate(ang);
                             a.fillStyle = hot > 0.05 ? rgba('pink', 0.5 + 0.5 * hot) : rgba('bone', on > 0 ? 0.85 : 0.3);
                             a.fillText(gch, 0, 0); a.restore();
                             L0 += cw * 1.02;
