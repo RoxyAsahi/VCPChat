@@ -654,7 +654,7 @@ void main() {
 
     // 让插画局部动起来：把头发（棕色块）拆成单独一层，按横条切开画，越往下的发尾左右飘得越多；
     // 身体不动，只带一点呼吸起伏。live.t 由管理器每帧写入；amp=0 就是原来的静态画法
-    const live = { t: 0, power: 0, reveal: null };
+    const live = { t: 0, power: 0, reveal: null, sweep: 0 };
     const splits = new WeakMap();
     const splitHair = (img) => {
         if (splits.has(img)) return splits.get(img);

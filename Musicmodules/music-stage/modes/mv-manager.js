@@ -272,12 +272,12 @@
             const entry = warm.queue.shift();
             if (entry !== timeline.at(latestFrame.playbackTime)) {
                 const E = global.MusicStageMvEngine;
-                const live = E?.live ? { t: E.live.t, power: E.live.power, reveal: E.live.reveal } : null;
+                const live = E?.live ? { t: E.live.t, power: E.live.power, reveal: E.live.reveal, sweep: E.live.sweep } : null;
                 try {
                     const plate = plateOf(entry.plate);
                     if (plate) {
                         const f = buildF({ ...latestFrame, playbackTime: entry.start + Math.min(1, (entry.end - entry.start) / 2), currentLineIndex: -1 }, entry, settings(), true);
-                        if (live) { E.live.t = f.t; E.live.power = 0; E.live.reveal = null; }
+                        if (live) { E.live.t = f.t; E.live.power = 0; E.live.reveal = null; E.live.sweep = 0; }
                         eng.setQuiet(true);
                         plate.render(f, eng.hdr);
                     }
@@ -316,6 +316,8 @@
                     // 开场第一镜要描线（前奏太短时）：前 60% 描线，后面从上往下上色
                     const D = Math.min(9, Math.max(3, (entry.end - entry.start) * 0.85)), sm = v => { const k = Math.min(1, Math.max(0, v)); return k * k * (3 - 2 * k); };
                     E.live.reveal = entry.reveal ? { draw: sm((f.lt - 0.2) / (D * 0.6)), fill: sm((f.lt - D * 0.55) / (D * 0.45)) } : null;
+                    // 切镜后一道斜光扫过人物（开场描线那一镜不扫）
+                    E.live.sweep = !entry.reveal && !s.reducedMotion && f.lt < 1.4 ? sm((f.lt - 0.15) / 1.0) : 0;
                 }
                 if (plate) post = plate.render(f, eng.hdr) || {};
                 else eng.clear(eng.hdr, [0.01, 0.01, 0.02]);

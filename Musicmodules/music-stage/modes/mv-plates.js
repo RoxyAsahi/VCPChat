@@ -172,8 +172,26 @@ void main() {
             a.save(); a.globalAlpha = glow * alpha; a.drawImage(art.tinted, x - p, y - p, w + p * 2, h + p * 2); a.restore();
         }
         a.save(); a.globalAlpha = alpha; E.liveDraw(a, art.canvas, x, y, w, h, sway); a.restore();
-        void b;
+        // 入镜扫光：人物同形的白剪影只露出一条斜着走的亮带，叠在加亮层上
+        const sw = E.live.sweep;
+        if (b && sw > 0 && sw < 1 && art.glow) {
+            const k = b.getTransform().a || 1;
+            const cw = Math.max(1, Math.ceil(w * k)), ch = Math.max(1, Math.ceil(h * k));
+            const c = sweepCanvas || (sweepCanvas = document.createElement('canvas'));
+            if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+            const g = c.getContext('2d');
+            g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, cw, ch);
+            g.drawImage(art.glow, 0, 0, cw, ch);
+            g.globalCompositeOperation = 'source-in';
+            const bx = (-0.2 + 1.4 * sw) * cw, band = cw * 0.1;
+            const gr = g.createLinearGradient(bx - band, 0, bx + band, band * 0.9);
+            gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.38, 'rgba(255,236,246,0.12)');
+            gr.addColorStop(0.5, 'rgba(255,255,255,0.8)'); gr.addColorStop(0.62, 'rgba(255,236,246,0.12)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = gr; g.fillRect(0, 0, cw, ch);
+            b.save(); b.globalAlpha = alpha * Math.sin(sw * Math.PI); b.drawImage(c, x, y, w, h); b.restore();
+        }
     };
+    let sweepCanvas = null;
 
     // 霓虹线稿人：外发光 + 深色剪影 + 一层淡原色 + 白→粉发光描线（夜景里只剩轮廓发光）；图没好返回 false
     const NEON_FIG_STOPS = [[0, '#ffffff'], [0.6, '#ffd6e8'], [1, '#ff5a9b']];
