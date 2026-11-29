@@ -722,7 +722,7 @@ void main() {
             const i = y * w + x, k = (y + 1) * (w + 1) + x + 1, o = al[i] > 0.5 ? 1 : 0;
             S[k] = lum[i] * o + S[k - 1] + S[k - w - 1] - S[k - w - 2]; C[k] = o + C[k - 1] + C[k - w - 1] - C[k - w - 2];
         }
-        const R = 4, out = g.createImageData(w, h), od = out.data;
+        const R = Math.max(3, Math.round(h / 160)), out = g.createImageData(w, h), od = out.data;
         for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
             const i = y * w + x;
             let v = 0;
@@ -741,6 +741,17 @@ void main() {
         }
         g.putImageData(out, 0, 0);
         return { canvas: c, w, h };
+    };
+
+    // 霓虹线稿人用的线：同样只要外轮廓 + 原本的勾线，再加粗一点（替代按亮度梯度找边的 lineArt）
+    const inkArt = (img, { crop = [0, 0, 1, 1], height = 900 } = {}) => {
+        const read = readCrop(img, crop, height);
+        const ink = inkLines(read.c, read.h);
+        const c = document.createElement('canvas'); c.width = ink.w; c.height = ink.h;
+        const g = c.getContext('2d');
+        const r = Math.max(1, Math.round(ink.h / 900));
+        [[0, 0], [r, 0], [0, r], [-r, 0], [0, -r]].forEach(([dx, dy]) => g.drawImage(ink.canvas, dx, dy));
+        return { canvas: c, w: ink.w, h: ink.h };
     };
 
     // 逐笔描线再上色：先按笔画把线稿一笔笔画出来（笔尖带亮点），再把 plain() 画好的平涂从上往下用软边推出来，线最后退掉。
@@ -1023,6 +1034,6 @@ void main() {
         createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
         clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
         graphemes, isLatin, readable, wordsOf, fit, wrap,
-        lineArt, tracePaths, revealCel, live, liveDraw, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
+        lineArt, inkArt, tracePaths, revealCel, live, liveDraw, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
     });
 })(window);

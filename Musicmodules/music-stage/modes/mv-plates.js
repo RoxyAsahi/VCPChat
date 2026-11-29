@@ -76,7 +76,7 @@
 
     // 霓虹线稿：上半身（头到胸）或全身，青 → 粉渐变
     const neon = (eng, rec, key, opts, stops) => eng.derive(rec, `neon:${key}`, (img) => {
-        const art = E.lineArt(img, opts);
+        const art = (E.inkArt || E.lineArt)(img, opts);
         return { ...art, tinted: E.tintCanvas(art.canvas, stops, Math.PI * 0.35) };
     });
     const solid = (eng, rec, key, colour, opts) => eng.derive(rec, `solid:${key}`, img => E.silhouette(img, colour, opts));
