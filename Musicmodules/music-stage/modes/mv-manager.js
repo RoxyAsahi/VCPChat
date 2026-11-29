@@ -81,7 +81,11 @@
         if (zoom) out.zoom = Math.max(out.zoom || 0, zoom * (1 - ease.outCubic(prog(k, 0, 0.32))));
         switch (entry.cut) {
             case 'hard': add('ca', fall(0, 2 * F) * 2.4); out.soft = Math.max(out.soft || 0, fall(0, 2 * F) * 0.8); break;
-            case 'soft': out.soft = Math.max(out.soft || 0, fall(0, 0.32) ** 2 * 1.6); out.exposure = (out.exposure ?? 1) * (1 + fall(0, 0.32) * 0.25); break;
+            case 'soft':
+                out.soft = Math.max(out.soft || 0, fall(0, 0.32) ** 2 * 1.6); out.exposure = (out.exposure ?? 1) * (1 + fall(0, 0.32) * 0.25);
+                // 漏光从左扫到右
+                if (k < 1.1) { out.leak = Math.sin(prog(k, 0, 1.1) * Math.PI) * 0.4; out.leakX = -0.25 + prog(k, 0, 1.1, ease.outCubic) * 1.5; }
+                break;
             case 'whip':
                 if (k < F) out.fade = 1;
                 out.soft = Math.max(out.soft || 0, fall(F, 0.2) * 1.2);
