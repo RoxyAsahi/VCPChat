@@ -74,11 +74,24 @@ void main() {
                 const a = la.clear();
                 const b = lb.clear();
                 // 远处几颗青白小光球
-                DOTS.forEach((d) => {
-                    const g = b.createRadialGradient(d.x * W, d.y * H, 0, d.x * W, d.y * H, d.r * 4);
-                    g.addColorStop(0, 'rgba(230,245,255,0.95)'); g.addColorStop(0.25, 'rgba(126,200,255,0.5)'); g.addColorStop(1, 'rgba(126,200,255,0)');
+                DOTS.forEach((d, i) => {
+                    const tw = 0.7 + 0.3 * Math.sin(t * (2.3 + i) + i * 4);
+                    const g = b.createRadialGradient(d.x * W, d.y * H, 0, d.x * W, d.y * H, d.r * 4 * tw);
+                    g.addColorStop(0, `rgba(230,245,255,${0.95 * tw})`); g.addColorStop(0.25, 'rgba(126,200,255,0.5)'); g.addColorStop(1, 'rgba(126,200,255,0)');
                     b.fillStyle = g; b.beginPath(); b.arc(d.x * W, d.y * H, d.r * 4, 0, Math.PI * 2); b.fill();
                 });
+                // 流星：每 1.7 秒一颗，从右上往左下划过，尾巴渐隐
+                for (let n = Math.floor(t / 1.7) - 1; n <= Math.floor(t / 1.7); n += 1) {
+                    const q = (t - n * 1.7) / 0.7;
+                    if (q < 0 || q > 1) continue;
+                    const h = Math.sin(n * 12.9898) * 43758.5453, rx = h - Math.floor(h);
+                    const sx = W * (0.35 + rx * 0.6), sy = H * (0.06 + rx * 0.18), L = W * 0.16;
+                    const hx = sx - L * 1.4 * q, hy = sy + L * 0.5 * q, al = Math.sin(q * Math.PI);
+                    const g = b.createLinearGradient(hx, hy, hx + L * 0.5, hy - L * 0.18);
+                    g.addColorStop(0, `rgba(235,245,255,${0.9 * al})`); g.addColorStop(1, 'rgba(126,200,255,0)');
+                    b.strokeStyle = g; b.lineWidth = 1.6; b.lineCap = 'round';
+                    b.beginPath(); b.moveTo(hx, hy); b.lineTo(hx + L * 0.5, hy - L * 0.18); b.stroke();
+                }
                 const line = f.line;
                 let burst = 0;
                 if (line) {
