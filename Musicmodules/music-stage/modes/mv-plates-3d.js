@@ -23,7 +23,7 @@ void main() {
     gl_Position = projectionMatrix * viewMatrix * wp;
 }`;
     const STRIPE_FS = `
-uniform float uFreq; uniform vec3 uPink; uniform vec3 uCyan; uniform float uPulse;
+uniform float uFreq; uniform vec3 uPink; uniform vec3 uCyan; uniform float uPulse; uniform float uWarm;
 varying vec3 vN; varying vec3 vV; varying vec3 vL; varying vec3 vFN;
 void main() {
     vec3 n = normalize(vN);
@@ -36,7 +36,9 @@ void main() {
     float d1 = max(dot(n, L1), 0.0), d2 = max(dot(n, L2), 0.0);
     float fr = pow(1.0 - max(dot(n, vV), 0.0), 3.0);
     vec3 silver = vec3(0.9, 0.89, 0.93) * (0.26 + 0.9 * d1) + uCyan * d2 * 0.25;
-    vec3 col = mix(vec3(0.03, 0.025, 0.035), silver, m);
+    // 原版八面体的银面带一层粉：背光那几面和下半更粉
+    silver = mix(silver, silver * vec3(1.0, 0.7, 0.82) + vec3(0.06, 0.0, 0.02), uWarm * (0.45 + 0.55 * (1.0 - d1)));
+    vec3 col = mix(vec3(0.03, 0.025, 0.035) + vec3(0.05, 0.0, 0.02) * uWarm, silver, m);
     col += uPink * fr * (0.45 + uPulse) * (0.4 + 0.6 * m);
     float spec = pow(max(dot(reflect(-L1, n), vV), 0.0), 30.0);
     col += vec3(1.0, 0.92, 0.96) * spec * m * 1.6;
@@ -81,7 +83,7 @@ void main() {
         const T = eng.T;
         const scene = new T.Scene();
         const camera = new T.PerspectiveCamera(34, 16 / 9, 0.1, 100);
-        const uni = () => ({ uFreq: { value: 175 }, uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uCyan: { value: new T.Vector3(...linear('#41e2ff')) }, uPulse: { value: 0 } });
+        const uni = () => ({ uWarm: { value: 0.6 }, uFreq: { value: 175 }, uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uCyan: { value: new T.Vector3(...linear('#41e2ff')) }, uPulse: { value: 0 } });
         const gemMat = new T.ShaderMaterial({ uniforms: uni(), vertexShader: STRIPE_VS, fragmentShader: STRIPE_FS, extensions: { derivatives: true } });
         const smallMat = new T.ShaderMaterial({ uniforms: { ...uni(), uFreq: { value: 320 } }, vertexShader: STRIPE_VS, fragmentShader: STRIPE_FS, extensions: { derivatives: true } });
         const gemGeo = new T.OctahedronGeometry(1.25, 0).toNonIndexed();
