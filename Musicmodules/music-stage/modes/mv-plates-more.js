@@ -243,7 +243,11 @@ void main() {
                 const a = la.clear();
                 // 花开时纸面慢慢变暖
                 const warm = prog(p, 0.7, 0.95, ease.inOutSine);
-                if (warm > 0) { a.fillStyle = `rgba(255,178,128,${0.1 * warm})`; a.fillRect(0, 0, W, H); }
+                if (warm > 0) { // 原版这里整页转成桃粉色，右下花那边更暖
+                    a.fillStyle = `rgba(255,222,196,${0.3 * warm})`; a.fillRect(0, 0, W, H);
+                    const wg = a.createRadialGradient(W * 0.75, H * 0.72, 0, W * 0.75, H * 0.72, W * 0.5); wg.addColorStop(0, `rgba(255,200,210,${0.3 * warm})`); wg.addColorStop(1, 'rgba(255,170,190,0)');
+                    a.fillStyle = wg; a.fillRect(0, 0, W, H);
+                }
                 // 打孔
                 for (const y of [0.3, 0.55, 0.8]) { a.fillStyle = 'rgba(20,18,24,0.85)'; a.beginPath(); a.arc(W * 0.035, H * y, 7, 0, Math.PI * 2); a.fill(); }
                 // 页眉
@@ -323,6 +327,9 @@ void main() {
                         a.restore();
                     }
                 }
+                // 花开以后，歌词下面补一行粉色手写批注
+                const nk = prog(p, 0.84, 0.92);
+                if (nk > 0) { const txt = '— the first sign of spring.', n = Math.ceil(txt.length * nk); a.font = font('serif', Math.round(H * 0.026), 400, 'italic'); a.fillStyle = 'rgba(224,69,122,0.85)'; a.fillText(txt.slice(0, n), x0 + 4, Math.min(H * 0.56, y)); }
                 // 红勾 + 批注
                 const ck = prog(p, 0.25, 0.4);
                 if (ck > 0) {
