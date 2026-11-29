@@ -850,6 +850,15 @@ void main() {
                     const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
                     return { x: x0 + (x1 - x0) * r, y: y0 + (y1 - y0) * r, ang: Math.atan2(y1 - y0, x1 - x0) };
                 };
+                // 背景往右流的速度线和远星（她往左跑，世界往右退）
+                for (let i = 0; i < 22; i += 1) {
+                    const h1 = Math.sin(i * 78.233) * 43758.5, r = h1 - Math.floor(h1), sp = 0.25 + r * 0.6, far = i < 12;
+                    const x = ((r * 3.7 + t * sp * (far ? 0.25 : 1)) % 1.2 - 0.1) * W, y = H * (0.08 + ((r * 13.1) % 1) * 0.84);
+                    if (far) { b.fillStyle = `rgba(235,225,255,${0.25 + 0.35 * r})`; b.fillRect(x, y, 2, 2); continue; }
+                    const L = W * (0.05 + 0.1 * r), gs = b.createLinearGradient(x - L, y, x, y);
+                    gs.addColorStop(0, 'rgba(255,90,155,0)'); gs.addColorStop(1, `rgba(255,200,230,${0.18 + 0.2 * r})`);
+                    b.strokeStyle = gs; b.lineWidth = 1; b.beginPath(); b.moveTo(x - L, y); b.lineTo(x, y); b.stroke();
+                }
                 // Nova：在带子上往左跑（插画本来就朝左）
                 const u = 0.66 - prog(lt, 0, Math.max(3, f.entry.end - f.entry.start)) * 0.18;
                 const pos = along(u);
