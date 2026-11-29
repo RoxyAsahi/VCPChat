@@ -36,6 +36,13 @@
         handsReach: '../assets/deskpet/nova/mv/hands-reach.png',
         novaSketch: '../assets/deskpet/nova/mv/nova-sketch.png',
         letterPaper: '../assets/deskpet/nova/mv/letter-paper.png',
+        // 胶片塔扁长画框专用的整身构图（可选；没有就退回方形半身图）
+        card1: '../assets/deskpet/nova/mv/cards/card-1.png',
+        card2: '../assets/deskpet/nova/mv/cards/card-2.png',
+        card3: '../assets/deskpet/nova/mv/cards/card-3.png',
+        card4: '../assets/deskpet/nova/mv/cards/card-4.png',
+        card5: '../assets/deskpet/nova/mv/cards/card-5.png',
+        card6: '../assets/deskpet/nova/mv/cards/card-6.png',
         // 对齐的线稿（可选）：逐笔描线、霓虹线稿人优先用它
         bustSideLine: '../assets/deskpet/nova/mv/line/bust-side.png',
         bustFrontLine: '../assets/deskpet/nova/mv/line/bust-front.png',
@@ -198,10 +205,14 @@
             if (avg > aim * 1.4) { adapt.good = 0; adapt.want = Math.max(0.6, adapt.k * 0.85); }
             else if (avg < aim * 1.08 && adapt.k < 1 && ++adapt.good >= 3) { adapt.good = 0; adapt.want = Math.min(1, adapt.k / 0.85); }
         };
+        // 兜底：每约 1 秒对一次画布实际显示尺寸（窗口最大化/还原、面板开合时偶尔漏掉尺寸通知，缓冲区会停在旧比例）
+        const shown = { w: 0, h: 0, n: 0 };
         const resize = () => {
             if (!eng) return;
-            const w = Math.max(1, mode.root.clientWidth || global.innerWidth || 1);
-            const h = Math.max(1, mode.root.clientHeight || global.innerHeight || 1);
+            // 按画布自己显示出来的框量：画布被 CSS 拉满到哪，缓冲区就按那个宽高比建，人物和字才不会被横向压扁/拉长
+            const w = Math.max(1, canvas.clientWidth || mode.root.clientWidth || global.innerWidth || 1);
+            const h = Math.max(1, canvas.clientHeight || mode.root.clientHeight || global.innerHeight || 1);
+            shown.w = w; shown.h = h; shown.n = 0;
             const q = settings().quality;
             const dpr = Math.min(RATIO[q] || 1.5, global.devicePixelRatio || 1);
             const scale = Math.min(dpr, Math.sqrt((PIXELS[q] || PIXELS.standard) / (w * h))) * adapt.k;
@@ -304,6 +315,7 @@
         // 尺寸只在容器真的变了才重新量（每帧读 clientWidth 会逼浏览器重排）
         let sizeDirty = true;
         const draw = (frame, s) => {
+            if (!sizeDirty && ++shown.n > 60) { shown.n = 0; if (Math.abs(canvas.clientWidth - shown.w) > 1 || Math.abs(canvas.clientHeight - shown.h) > 1) sizeDirty = true; }
             if (sizeDirty || !global.ResizeObserver) { sizeDirty = false; resize(); }
             const tl = getTimeline(frame);
             scheduleWarm(tl);
@@ -407,7 +419,7 @@
             resize();
             if (global.ResizeObserver) {
                 const ro = new global.ResizeObserver(() => { sizeDirty = true; });
-                ro.observe(mode.root);
+                ro.observe(mode.root); ro.observe(canvas);
                 mode.scope.add(() => ro.disconnect());
             }
             mode.scope.add(() => { if (warm.handle) (global.cancelIdleCallback || clearTimeout)(warm.handle); warm.queue = []; });

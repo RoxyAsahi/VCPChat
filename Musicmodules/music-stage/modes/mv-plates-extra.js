@@ -49,7 +49,9 @@ void main() { vec4 c = texture2D(tMap, vUv); c.rgb = srgbDecode(c.rgb); gl_FragC
         // 画一格胶片：插画铺满（cover 裁切）、左上编号条、底部粗黑大字（唱到的填青色，没唱的空心）
         const ILL = ['bustFront', 'touchSnow', 'withCat', 'standFull', 'bustSide', 'runFull', 'flyFull'];
         const paint = (card, line, t, active, slot) => {
-            const key0 = ILL[(line?.index ?? slot) % ILL.length];
+            // 有扁长画框专用的整身图就用它（整个人放得进框）；没有再退回方形半身图
+            const ck = `card${((line?.index ?? slot) % 6) + 1}`, wide = Boolean(ctx.art?.[ck]?.ready);
+            const key0 = wide ? ck : ILL[(line?.index ?? slot) % ILL.length];
             const fig = ctx.art?.[key0]?.ready ? P.util.figure(ctx, eng, key0, 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST);
             const art = fig.art;
             const sungKey = active && line ? wordsOf(line).map(w => Math.round(sung(w, t) * 6)).join('') : (line && line.endTime < t ? -2 : -1); // 只在字的亮度档变了才重画、重传贴图
@@ -66,7 +68,8 @@ void main() { vec4 c = texture2D(tMap, vUv); c.rgb = srgbDecode(c.rgb); gl_FragC
             const BAND = CH * 0.27;
             g.fillStyle = '#2c3346'; g.fillRect(6, 6, CW - 12, CH - 12);
             if (art) {
-                const s = Math.max((CW - 12) / art.w, (CH - 12) / art.h * 0.95) * 0.82;
+                const winH = CH - 12 - BAND - 28;
+                const s = wide ? Math.min((CW - 12) * 0.6 / art.w, winH / art.h) : Math.max((CW - 12) / art.w, (CH - 12) / art.h * 0.95) * 0.82;
                 const w = art.w * s, h = art.h * s;
                 g.save(); g.beginPath(); g.rect(6, 6, CW - 12, CH - 12 - BAND); g.clip();
                 const bgG = g.createLinearGradient(0, 0, 0, CH); bgG.addColorStop(0, '#333b52'); bgG.addColorStop(1, '#262c3d');
@@ -75,7 +78,8 @@ void main() { vec4 c = texture2D(tMap, vUv); c.rgb = srgbDecode(c.rgb); gl_FragC
                 const R = P.util.rng((line?.index ?? 0) * 13 + 5);
                 for (let i = 0; i < 26; i += 1) { g.fillStyle = `rgba(235,240,255,${0.35 + R() * 0.5})`; g.fillRect(R() * CW, R() * CH * 0.6, 3, 3); }
                 g.strokeStyle = acc(0.55); g.lineWidth = 2; g.beginPath(); g.moveTo(CW * 0.1, CH * 0.62); g.lineTo(CW * 0.9, CH * 0.5); g.stroke();
-                g.drawImage(art.canvas, CW * 0.66 - w / 2, 6 - h * 0.02, w, h);
+                if (wide) g.drawImage(art.canvas, Math.min(CW * 0.68 - w / 2, CW - 24 - w), 6 + 26 + (winH - h) / 2, w, h);
+                else g.drawImage(art.canvas, CW * 0.66 - w / 2, 6 - h * 0.02, w, h);
                 g.restore();
             }
             // 底部字带
@@ -219,6 +223,7 @@ void main() {
 
     P.register('scope', (ctx) => {
         const { eng } = ctx;
+        const trail = { list: [], at: 0 };
         const bg = new eng.Pass(`
 uniform vec4 uBox;
 void main() {
@@ -282,6 +287,13 @@ void main() {
                     y *= 1 - collapse;
                     pts.push([x0 + (x1 - x0) * u * open, cy - y * amp * env]);
                 }
+                // 荧光余辉：留几帧前的波形，越旧越淡（示波器屏的拖影）
+                if (t - (trail.at || 0) > 0.07 || t < trail.at) { trail.list.unshift(pts); trail.list.length = Math.min(trail.list.length, 5); trail.at = t; }
+                b.lineWidth = 1.5;
+                trail.list.forEach((q, j) => { if (!j) return; b.strokeStyle = rgba('cyan', 0.28 * (1 - j / 5) * (1 - collapse)); b.beginPath(); q.forEach(([x, y], k) => (k ? b.lineTo(x, y) : b.moveTo(x, y))); b.stroke(); });
+                // 扫描亮点：沿着波形从左往右跑
+                const hp = pts[Math.floor(((t * 0.45) % 1) * (pts.length - 1))];
+                if (hp && collapse < 0.5) { const g = b.createRadialGradient(hp[0], hp[1], 0, hp[0], hp[1], 16); g.addColorStop(0, 'rgba(235,255,255,0.95)'); g.addColorStop(1, rgba('cyan', 0)); b.fillStyle = g; b.fillRect(hp[0] - 16, hp[1] - 16, 32, 32); }
                 b.lineWidth = 2.5 + collapse * 6; b.strokeStyle = collapse > 0.5 ? `rgba(255,240,250,${0.6 + collapse * 0.4})` : rgba('cyan', 0.95);
                 b.beginPath(); pts.forEach(([x, y], i) => (i ? b.lineTo(x, y) : b.moveTo(x, y))); b.stroke();
                 // 粉色李萨如环：三圈斜着交叉的椭圆，慢慢转，重拍时撑开一点（原版那种绕在波形上的环）
@@ -887,7 +899,7 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                 const sf = P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL);
                 const fig = sf.art;
                 if (fig) {
-                    const h = H * 0.5, w = h * fig.w / fig.h, x = W * 0.16, y = H - h * 0.92, al = prog(lt, 0, 1);
+                    const h = H * 0.5, w = h * fig.w / fig.h, x = W * 0.16, y = H - h - H * 0.035, al = prog(lt, 0, 1);
                     if (!P.util.neonFigure(a, b, eng, sf, x, y, w, h, { alpha: al, fill: 0.3, tint: '#7ef0ff', stops: [[0, '#e8fdff'], [0.6, '#7ef0ff'], [1, '#41e2ff']] })) {
                         P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.6, tint: '#7ef0ff', alpha: al });
                     }
