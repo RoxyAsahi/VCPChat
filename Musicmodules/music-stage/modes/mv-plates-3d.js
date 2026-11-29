@@ -558,6 +558,11 @@ void main() {
                     hud.label(a, `RUNTIME ${hud.timecode(f.duration)}  ·  LINES ${f.lines?.length ?? '--'}  ·  VCP-MV`, cx + 28, cy + ch - 20, { size: 10, colour: rgba('bone', 0.45) });
                 }
                 a.restore();
+                // 每句一起头整屏闪一下暖白雾（原版雪夜唱段换句时画面会被提亮成灰白，0.5 秒内退掉）
+                if (f.line) {
+                    const since = t - f.line.startTime, fl = since >= -0.05 && since < 0.6 ? Math.exp(-Math.max(0, since) * 6) : 0;
+                    if (fl > 0.01) { a.fillStyle = `rgba(255,236,228,${0.32 * fl})`; a.fillRect(0, 0, W, H); }
+                }
                 hud.label(a, hud.timecode(t), W - 60, 74, { size: 13, align: 'right', colour: rgba('bone', 0.45) });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 2.0 });
