@@ -384,6 +384,7 @@ void main() {
                 const dur = Math.max(3, f.entry.end - f.entry.start);
                 const g = prog(lt, 0.1, Math.min(dur * 0.7, 5), ease.outCubic) * 1.25;
                 const rot = t * 0.03;
+                const tips = []; let tipsN = 0;
                 b.lineCap = 'round';
                 for (let arm = 0; arm < 6; arm += 1) {
                     const c = arm % 2 ? 'pink' : 'cyan';
@@ -399,7 +400,17 @@ void main() {
                         b.moveTo(cx + (sg.x0 * ca - sg.y0 * sa) * rad, cy + (sg.x0 * sa + sg.y0 * ca) * rad);
                         b.lineTo(cx + (ex * ca - ey * sa) * rad, cy + (ex * sa + ey * ca) * rad);
                         b.stroke();
+                        if (u < 1 && tipsN < 90) { tips[tipsN++] = [cx + (ex * ca - ey * sa) * rad, cy + (ex * sa + ey * ca) * rad]; }
                     });
+                    // 长完以后，一颗光点沿主枝从中心往外跑（每 2 秒一趟）
+                    const q = (t * 0.5 + arm * 0.08) % 1;
+                    if (g >= 1.2) tips[tipsN++] = [cx + Math.cos(ang) * q * rad * 0.95, cy + Math.sin(ang) * q * rad * 0.95, 1 - q];
+                }
+                // 正在长的枝尖亮一点（结晶的生长前沿）
+                for (let n = 0; n < tipsN; n += 1) {
+                    const [x, y, al = 1] = tips[n], gr = b.createRadialGradient(x, y, 0, x, y, 7);
+                    gr.addColorStop(0, `rgba(255,255,255,${0.9 * al})`); gr.addColorStop(1, 'rgba(200,230,255,0)');
+                    b.fillStyle = gr; b.fillRect(x - 7, y - 7, 14, 14);
                 }
                 b.fillStyle = rgba('bone', 1); b.beginPath(); b.arc(cx, cy, 4 + f.audio.impact * 6, 0, Math.PI * 2); b.fill();
                 const line = f.line;
