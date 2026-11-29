@@ -577,7 +577,7 @@ void main() {
 
     // 把线稿（lineArt 的结果）描成一笔笔折线：二值化 → 顺着相邻像素串成链 → RDP 化简成带棱角的折线。
     // 返回 { paths: [[x0,y0,x1,y1,...] 归一化 0..1], lens: 每笔长度, total }，按笔画最高点从上往下排，片头逐笔描出来用
-    const tracePaths = (line, { height = 420, eps = 1.3, minPts = 8 } = {}) => {
+    const tracePaths = (line, { height = 420, eps = 1.3, minPts = 8, minLen = 0, keep = 1e9 } = {}) => {
         const h = Math.min(height, line.h), w = Math.max(1, Math.round(line.w * h / line.h));
         const c = document.createElement('canvas'); c.width = w; c.height = h;
         const g = c.getContext('2d', { willReadFrequently: true });
@@ -624,9 +624,13 @@ void main() {
                 paths.push({ p: out, top });
             }
         }
-        paths.sort((a, b) => a.top - b.top);
-        const lens = paths.map(({ p }) => { let l = 0; for (let i = 2; i < p.length; i += 2) l += Math.hypot((p[i] - p[i - 2]) * w, (p[i + 1] - p[i - 1]) * h); return l; });
-        return { paths: paths.map(q => q.p), lens, total: lens.reduce((s, v) => s + v, 0), tw: w, th: h };
+        paths.forEach((q) => { let l = 0; const p = q.p; for (let i = 2; i < p.length; i += 2) l += Math.hypot((p[i] - p[i - 2]) * w, (p[i + 1] - p[i - 1]) * h); q.len = l; });
+        // 太短的碎线不要；太多时只留最长的那些
+        let kept = paths.filter(q => q.len >= minLen);
+        if (kept.length > keep) kept = kept.sort((a, b) => b.len - a.len).slice(0, keep);
+        kept.sort((a, b) => a.top - b.top);
+        const lens = kept.map(q => q.len);
+        return { paths: kept.map(q => q.p), lens, total: lens.reduce((s, v) => s + v, 0), tw: w, th: h };
     };
 
     // 让插画局部动起来：把头发（棕色块）拆成单独一层，按横条切开画，越往下的发尾左右飘得越多；
@@ -702,11 +706,48 @@ void main() {
         strips(g, sp.hair, x, Y2, w, H2, amp, 0.42);
     };
 
+    // 描线用的「骨架线」：只要外轮廓 + 画里本来的深色勾线（比周围明显暗的细线），
+    // 明暗交界、发丝高光这些色块边一律不要——生成图色块多，用亮度梯度会描出一大堆多余的线
+    const inkLines = (src, height = 640) => {
+        const h = Math.min(height, src.height), w = Math.max(1, Math.round(src.width * h / src.height));
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d', { willReadFrequently: true });
+        g.drawImage(src, 0, 0, w, h);
+        const im = g.getImageData(0, 0, w, h), d = im.data, n = w * h;
+        const lum = new Float32Array(n), al = new Float32Array(n);
+        for (let i = 0; i < n; i += 1) { al[i] = d[i * 4 + 3] / 255; lum[i] = (0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]) / 255; }
+        // 积分图求 9×9 局部平均亮度（只算不透明的像素）
+        const S = new Float64Array((w + 1) * (h + 1)), C = new Float64Array((w + 1) * (h + 1));
+        for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+            const i = y * w + x, k = (y + 1) * (w + 1) + x + 1, o = al[i] > 0.5 ? 1 : 0;
+            S[k] = lum[i] * o + S[k - 1] + S[k - w - 1] - S[k - w - 2]; C[k] = o + C[k - 1] + C[k - w - 1] - C[k - w - 2];
+        }
+        const R = 4, out = g.createImageData(w, h), od = out.data;
+        for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) {
+            const i = y * w + x;
+            let v = 0;
+            // 外轮廓
+            if (al[i] > 0.5) {
+                for (let k = 0; k < 4 && !v; k += 1) { const xx = x + [1, -1, 0, 0][k], yy = y + [0, 0, 1, -1][k]; if (xx < 0 || yy < 0 || xx >= w || yy >= h || al[yy * w + xx] <= 0.5) v = 1; }
+                if (!v) {
+                    const x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1), y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1);
+                    const a = (k1, k2) => k1 * (w + 1) + k2;
+                    const cnt = C[a(y1, x1)] - C[a(y0, x1)] - C[a(y1, x0)] + C[a(y0, x0)];
+                    const mean = cnt ? (S[a(y1, x1)] - S[a(y0, x1)] - S[a(y1, x0)] + S[a(y0, x0)]) / cnt : lum[i];
+                    if (lum[i] < 0.3 && mean - lum[i] > 0.16) v = 1;
+                }
+            }
+            od[i * 4 + 3] = v ? 255 : 0;
+        }
+        g.putImageData(out, 0, 0);
+        return { canvas: c, w, h };
+    };
+
     // 逐笔描线再上色：先按笔画把线稿一笔笔画出来（笔尖带亮点），再把 plain() 画好的平涂从上往下用软边推出来，线最后退掉。
     // 片头和「前奏太短」时开场的第一镜都用它
     let offs = null;
     const revealCel = (a, b, art, x, y, w, h, draw, fill, plain, { label = true } = {}) => {
-        if (!art.trace) art.trace = tracePaths(lineArt(art.canvas, { height: 700 }), { height: 420 });
+        if (!art.trace) art.trace = tracePaths(inkLines(art.canvas), { height: 520, minLen: 22, keep: 220 });
         const tr = art.trace;
         let pen = null, done = 0;
         if (fill < 1) {
