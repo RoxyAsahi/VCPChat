@@ -244,6 +244,9 @@
 
         applyScript(entries, lines, script, platesOf(POOLS));
         assignCuts(entries, sections, rot, OUTRO);
+        // 肖像镜按出场次序换构图：第一次是侧身半身 + 左边大字，第二次才是圆形取景框，之后交替（原版就是这个顺序）
+        let portraitN = 0;
+        entries.forEach((e) => { if (e.plate === 'portrait' && !e.scripted) { e.variant = portraitN % 2; portraitN += 1; } });
 
         // 首尾相接，不留缝
         for (let i = 1; i < entries.length; i += 1) entries[i].start = entries[i - 1].end;
