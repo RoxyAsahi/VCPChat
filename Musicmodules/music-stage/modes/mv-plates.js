@@ -137,6 +137,9 @@ void main() {
         rec.box = x1 < 0 ? [0, 0, 1, 1] : [Math.max(0, (x0 - 1) / sw), Math.max(0, (y0 - 1) / sh), Math.min(1, (x1 + 2) / sw), Math.min(1, (y1 + 2) / sh)];
         return rec.box;
     };
+    // 睁眼插画里眼睛的位置（0..1）
+    const EYES = { bustFront: [[0.352, 0.412, 0.459, 0.485], [0.547, 0.412, 0.654, 0.485]] };
+    const { blink } = E;
     const figure = (ctx, eng, key, fbKey, fbOpts) => {
         const il = ctx.art?.[key];
         if (il?.ready) {
@@ -144,6 +147,10 @@ void main() {
             const opts = { crop: alphaBox(il), height: 1200, colours: 24, clean: true, lineImg: ln?.ready ? ln.img : null };
             const art = cel(eng, il, `il:${key}`, opts);
             if (art && opts.lineImg) art.lineSrc = { img: opts.lineImg, crop: opts.crop };
+            if (art && EYES[key] && !art.eyes) {
+                const c = opts.crop, X = v => (v - c[0]) / (c[2] - c[0]), Y = v => (v - c[1]) / (c[3] - c[1]);
+                art.eyes = EYES[key].map(([x0, y0, x1, y1]) => [X(x0), Y(y0), X(x1), Y(y1)]);
+            }
             return { rec: il, key: `il:${key}${opts.lineImg ? ':L' : ''}`, opts, art };
         }
         const rec = ctx.art?.maid;
@@ -172,6 +179,7 @@ void main() {
             a.save(); a.globalAlpha = glow * alpha; a.drawImage(art.tinted, x - p, y - p, w + p * 2, h + p * 2); a.restore();
         }
         a.save(); a.globalAlpha = alpha; E.liveDraw(a, art.canvas, x, y, w, h, sway); a.restore();
+        blink(a, art, x, y, w, h, alpha);
         // 入镜扫光：人物同形的白剪影只露出一条斜着走的亮带，叠在加亮层上
         const sw = E.live.sweep;
         if (b && sw > 0 && sw < 1 && art.glow) {
@@ -488,6 +496,7 @@ void main() {
                         a.save(); a.beginPath(); a.arc(cx, cy, R - 4, 0, Math.PI * 2); a.clip();
                         a.fillStyle = 'rgba(10,12,22,0.9)'; a.fillRect(cx - R, cy - R, R * 2, R * 2);
                         a.drawImage(art.canvas, cx - w / 2 + (1 - enter) * 30, cy - R * 0.92, w, h);
+                        blink(a, art, cx - w / 2 + (1 - enter) * 30, cy - R * 0.92, w, h);
                         a.restore();
                     }
                     [[cx - R, cy - R - 30], [cx + R, cy + R + 30]].forEach(([px, py]) => hud.cross(a, px, py, 8, rgba('bone', 0.5)));
@@ -957,6 +966,6 @@ void main() {
 
     global.MusicStageMvPlates = Object.freeze({
         register, registry, get: id => registry.get(id),
-        util: Object.freeze({ cel, figure, drawCel, neonFigure, cjkTail, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
+        util: Object.freeze({ cel, figure, drawCel, blink, neonFigure, cjkTail, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
     });
 })(window);

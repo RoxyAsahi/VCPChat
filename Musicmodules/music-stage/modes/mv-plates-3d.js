@@ -160,6 +160,7 @@ void main() {
                     a.globalAlpha = pk; a.fillStyle = rgba('pink', 0.9); a.fillRect(bx, by, bw, bh);
                     const ph = bh * 1.25, pw = ph * portrait.w / portrait.h;
                     a.drawImage(portrait.canvas, bx + bw * 0.62 - pw / 2, by + bh * 0.04, pw, ph);
+                    P.util.blink(a, portrait, bx + bw * 0.62 - pw / 2, by + bh * 0.04, pw, ph);
                     a.restore();
                     a.strokeStyle = rgba('bone', 0.8); a.lineWidth = 1; a.strokeRect(bx, by, bw, bh);
                 } else {

@@ -715,6 +715,43 @@ void main() {
             g.drawImage(img, 0, i * ih / N, iw, ih / N + 1, x + dx, y + i * h / N, w, h / N + 1.2);
         }
     };
+    // 眨眼时刻只由时间决定：大约四秒一次，偶尔连眨两下
+    const blinkAt = (t) => {
+        const n = Math.floor(t / 4.1);
+        let k = 0;
+        for (const m of [n - 1, n]) {
+            const h = hash(m * 7.31 + 1.7);
+            const t0 = m * 4.1 + h * 1.6;
+            for (const s0 of h > 0.72 ? [t0, t0 + 0.3] : [t0]) {
+                const d = t - s0;
+                if (d >= 0 && d < 0.17) k = Math.max(k, Math.sin(d / 0.17 * Math.PI));
+            }
+        }
+        return k;
+    };
+    const blink = (a, art, x, y, w, h, alpha = 1) => {
+        const k = art?.eyes ? blinkAt(live.t) : 0;
+        if (k <= 0.02) return;
+        if (!art.skin) { // 肤色取眼下脸颊，只读一次
+            const c = art.canvas, [u0, , u1, v1] = art.eyes[0];
+            try { const d = c.getContext('2d').getImageData(Math.round((u0 + u1) / 2 * c.width), Math.round((v1 + 0.03) * c.height), 1, 1).data; art.skin = `rgb(${d[0]},${d[1]},${d[2]})`; } catch { art.skin = 'rgb(251,233,222)'; }
+        }
+        a.save(); a.globalAlpha = alpha;
+        for (const [u0, v0, u1, v1] of art.eyes) {
+            const ex = x + u0 * w, ey = y + v0 * h, ew = (u1 - u0) * w, eh = (v1 - v0) * h, cx = ex + ew / 2, cy = ey + eh / 2;
+            // 眼皮从上往下盖
+            a.save(); a.beginPath(); a.ellipse(cx, cy + eh * 0.08, ew * 0.52, eh * 0.56, 0, 0, Math.PI * 2); a.clip();
+            a.fillStyle = art.skin; a.fillRect(ex - 2, ey - 2, ew + 4, (eh * 1.2 + 4) * k);
+            a.restore();
+            // 合上时的一道睫毛线
+            if (k > 0.45) {
+                const ly = ey + eh * (0.1 + 0.62 * k);
+                a.strokeStyle = 'rgba(42,26,30,0.95)'; a.lineWidth = Math.max(1, eh * 0.09); a.lineCap = 'round';
+                a.beginPath(); a.moveTo(ex + ew * 0.04, ly - eh * 0.05); a.quadraticCurveTo(cx, ly + eh * 0.16, ex + ew * 0.96, ly - eh * 0.08); a.stroke();
+            }
+        }
+        a.restore();
+    };
     const liveDraw = (g, img, x, y, w, h, amp = 1) => {
         if (!(amp > 0)) { g.drawImage(img, x, y, w, h); return; }
         const br = 0.004 * Math.sin(live.t * 1.5) * amp;
@@ -1067,6 +1104,6 @@ void main() {
         createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
         clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
         graphemes, isLatin, readable, wordsOf, fit, wrap,
-        lineArt, inkArt, lineCrop, tracePaths, revealCel, live, liveDraw, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
+        lineArt, inkArt, lineCrop, tracePaths, revealCel, live, liveDraw, blink, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
     });
 })(window);
