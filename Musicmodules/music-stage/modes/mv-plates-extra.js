@@ -429,7 +429,13 @@ void main() {
                     const bigText = big.map(w => display(w.text, upper)).join('');
                     const size = fit(a, bigText, 'display', 900, W * 0.5, H * 0.3, 40);
                     P.util.typeWords(a, big, t, x, H * 0.38 + size * 0.95, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.4), upper });
+                    a.font = font('display', size, 900);
+                    const tw = a.measureText(bigText).width;
                     a.restore();
+                    // 雪花枝条在字的位置淡掉（叠加层擦出一块柔边），伸到字后面的枝不再盖住没唱到的空心字
+                    b.save(); b.globalCompositeOperation = 'destination-out'; b.translate(x + tw / 2, H * 0.38 + size * 0.55); b.scale(tw * 0.72, size * 0.9);
+                    const er = b.createRadialGradient(0, 0, 0, 0, 0, 1); er.addColorStop(0, `rgba(0,0,0,${0.95 * k})`); er.addColorStop(0.78, `rgba(0,0,0,${0.85 * k})`); er.addColorStop(1, 'rgba(0,0,0,0)');
+                    b.fillStyle = er; b.beginPath(); b.arc(0, 0, 1, 0, Math.PI * 2); b.fill(); b.restore();
                 }
                 // 贴边细红框（原版雪花镜四周那圈），顶边中间留一小段缺口放刻度字
                 const fi = Math.round(Math.min(W, H) * 0.032);
