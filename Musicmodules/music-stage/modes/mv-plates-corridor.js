@@ -86,8 +86,8 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                 const v = f.entry.variant;
                 const sway = 0.25 + 0.1 * v;
                 // 整镜镜头慢慢往后退，吊牌跟着退向走廊深处（原版隧道那样）
-                const back = prog(lt, 0, Math.max(3, f.entry.end - f.entry.start), ease.inOutSine);
-                camera.position.set(Math.sin(t * 0.21) * sway, -0.3 + Math.cos(t * 0.17) * sway * 0.4, 1.8 + back * 1.4);
+                const back = prog(lt, 0.3, Math.max(3, f.entry.end - f.entry.start) * 0.75, ease.inOutSine); // 原版吊牌三秒内就退到走廊深处，之后停在远处
+                camera.position.set(Math.sin(t * 0.21) * sway, -0.3 + Math.cos(t * 0.17) * sway * 0.4, 1.8 + back * 3.2);
                 camera.lookAt(Math.sin(t * 0.13) * 0.4, -0.1, -20);
                 camera.rotation.z += Math.sin(t * 0.11) * 0.04 + (v === 2 ? 0.12 : 0);
                 mat.uniforms.uScroll.value = t * 1.6;
@@ -118,7 +118,7 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                 const sx = W / 2 - sw / 2 + Math.sin(t * 0.21) * -8, sy = H * 0.2 + (1 - k) * -40;
                 a.save();
                 a.globalAlpha = k;
-                { const sk = 1.08 - back * 0.2; a.translate(W / 2, H * 0.5); a.scale(sk, sk); a.translate(-W / 2, -H * 0.5); }
+                { const sk = 1.08 - back * 0.63; a.translate(W / 2, H * 0.46); a.scale(sk, sk); a.translate(-W / 2, -H * 0.46); }
                 a.strokeStyle = rgba('bone', 0.35); a.lineWidth = 1;
                 a.beginPath(); a.moveTo(sx + sw * 0.2, 0); a.lineTo(sx + sw * 0.2, sy); a.moveTo(sx + sw * 0.8, 0); a.lineTo(sx + sw * 0.8, sy); a.stroke();
                 a.fillStyle = 'rgba(92,92,102,0.9)'; a.fillRect(sx, sy, sw, sh);
