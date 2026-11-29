@@ -197,6 +197,7 @@ void main() {
                 if (rk > 0) {
                     a.save(); a.translate(W * 0.47, H * 0.76); a.rotate(-0.12); a.scale(1.6 - 0.6 * rk, 1.6 - 0.6 * rk);
                     a.globalAlpha = Math.min(1, rk * 1.5) * 0.85;
+                    a.fillStyle = 'rgba(240,120,160,0.28)'; a.fillRect(-92, -26, 184, 46); // 原版的章是粉底的，不是只有一圈框
                     a.strokeStyle = RED; a.lineWidth = 3; a.strokeRect(-92, -26, 184, 46);
                     a.lineWidth = 1; a.strokeRect(-86, -20, 172, 34);
                     a.font = font('display', 26, 900); a.fillStyle = RED; a.textAlign = 'center'; a.fillText('RELEASED', 0, 7);
