@@ -194,6 +194,10 @@ void main() {
                     const x = W * 0.035, y = H * 0.62;
                     a.save();
                     a.globalAlpha = k;
+                    // 字后面压一层往右淡出的暗底：圆环的条纹从字后面穿过时，没唱到的空心字也看得清
+                    a.save(); a.translate(W * 0.2, y + (rows[1].length ? size * 0.1 : -size * 0.35)); a.scale(W * 0.36, size * (rows[1].length ? 1.9 : 1.3));
+                    const sh = a.createRadialGradient(0, 0, 0, 0, 0, 1); sh.addColorStop(0, 'rgba(8,6,12,0.8)'); sh.addColorStop(0.6, 'rgba(8,6,12,0.6)'); sh.addColorStop(1, 'rgba(8,6,12,0)');
+                    a.fillStyle = sh; a.beginPath(); a.arc(0, 0, 1, 0, Math.PI * 2); a.fill(); a.restore();
                     const nxt = f.next && f.next.text ? display(f.next.text, true).slice(0, 48) : '';
                     hud.label(a, nxt ? 'NEXT · ' + nxt : 'LINE ' + String(line.index + 1).padStart(3, '0'), x + 2, y - size - 14, { size: 11, colour: rgba('cyan', 0.85) });
                     P.util.typeWords(a, rows[0], t, x, y, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.4), upper });
