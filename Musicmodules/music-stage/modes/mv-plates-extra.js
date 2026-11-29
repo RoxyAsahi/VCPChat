@@ -571,8 +571,9 @@ void main() {
                     if (sungTo) {
                         const gs = E.graphemes(text).slice(0, sungTo).join('');
                         a.font = font('display', size, 900); a.lineJoin = 'round';
-                        a.lineWidth = Math.max(1.2, size * 0.022); a.strokeStyle = rgba(soar ? 'pink' : '#8fb0e0', 0.9);
-                        a.strokeText(gs, x, y0 + size * 0.95);
+                        const st = rgba(soar ? 'pink' : '#8fb0e0', 0.9), lw = Math.max(1.2, size * 0.022), sk = Math.round(Math.hypot(a.getTransform().a, a.getTransform().b) * 4) / 4 || 1;
+                        let gx = x;
+                        for (const g of E.graphemes(gs)) { const wd = a.measureText(g).width; if (g.trim()) { const o = P.util.hollow(g, a.font, wd, size, st, sk, lw); a.drawImage(o, gx - o.pad, y0 + size * 0.95 - o.base, o.w, o.h); } gx += wd; }
                     }
                     a.restore();
                 }

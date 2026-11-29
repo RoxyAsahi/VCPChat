@@ -236,6 +236,23 @@ void main() {
     };
 
     // 一排字按唱的进度逐字从空心变实心（没唱到的只有描边）
+    // 空心字：只留外轮廓（字形笔画互相重叠的地方不出现内部线），按字缓存
+    const hollowCache = new Map();
+    const hollow = (g, fnt, wd, size, style, k = 1, lw = Math.max(1, size * 0.018)) => {
+        const key = `${g}|${fnt}|${style}|${k}|${lw}`;
+        let c = hollowCache.get(key);
+        if (c) return c;
+        if (hollowCache.size > 240) hollowCache.clear();
+        const pad = Math.ceil(lw + 2), base = Math.ceil(size * 1.05);
+        c = document.createElement('canvas'); c.w = Math.ceil(wd + pad * 2); c.h = Math.ceil(size * 1.4) + pad; c.width = Math.ceil(c.w * k); c.height = Math.ceil(c.h * k);
+        const x = c.getContext('2d'); x.scale(k, k);
+        x.font = fnt; x.lineJoin = 'round'; x.lineWidth = lw * 2; x.strokeStyle = style;
+        x.strokeText(g, pad, base);
+        x.globalCompositeOperation = 'destination-out'; x.fillText(g, pad, base);
+        c.pad = pad; c.base = base;
+        hollowCache.set(key, c);
+        return c;
+    };
     const typeWords = (a, words, t, x, y, { size, family = 'display', weight = 900, fill = rgba('bone', 1), outline = rgba('bone', 0.35), align = 'left', upper = true, pop = true } = {}) => {
         a.save();
         a.font = font(family, size, weight);
@@ -267,9 +284,8 @@ void main() {
                     a.fillText(it.g, -it.wd / 2, 0);
                     a.restore();
                 } else {
-                    a.lineWidth = Math.max(1, size * 0.018);
-                    a.strokeStyle = outline;
-                    a.strokeText(it.g, px, y);
+                    const o = hollow(it.g, a.font, it.wd, size, outline, Math.round(Math.hypot(a.getTransform().a, a.getTransform().b) * 4) / 4 || 1);
+                    a.drawImage(o, px - o.pad, y - o.base, o.w, o.h);
                 }
             }
             px += it.wd;
@@ -557,9 +573,8 @@ void main() {
             if (k <= 0) {
                 // 空心预告：先出描边
                 a.globalAlpha = pre * 0.55;
-                a.strokeStyle = rgba(colour, 1);
-                a.lineWidth = 2;
-                a.strokeText(g, 0, 0);
+                const wd = a.measureText(g).width, o = hollow(g, a.font, wd, sizes[i], rgba(colour, 1), Math.round(Math.hypot(a.getTransform().a, a.getTransform().b) * 4) / 4 || 1, 2);
+                a.drawImage(o, -wd / 2 - o.pad, -o.base, o.w, o.h);
                 a.restore();
                 return;
             }
@@ -624,7 +639,13 @@ void main() {
     col += uWashCol * uWash * (0.4 + 0.6 * vUv.y);
     // 灰底版（原版 BO / VOYAGE 那种雾灰）
     vec2 dd = vUv - vec2(0.5, 0.6);
-    col = mix(col, vec3(0.07, 0.07, 0.075) * (1.0 - dot(dd, dd) * 1.2) + fbm(px * 0.004 + uT * 0.02) * 0.02, uGrey);
+    vec3 gc = vec3(0.07, 0.07, 0.075) * (1.0 - dot(dd, dd) * 1.2) + fbm(px * 0.004 + uT * 0.02) * 0.02;
+    if (uGrey > 0.0) { // 灰底里慢慢往上飘的失焦尘点
+        vec2 q = px / 150.0 + vec2(0.0, uT * 0.12); vec2 ci = floor(q); vec2 o = vec2(hash12(ci), hash12(ci + 7.1));
+        float dd2 = length(fract(q) - 0.2 - o * 0.6), sz = 0.05 + 0.1 * hash12(ci + 3.3);
+        gc += vec3(0.028, 0.027, 0.032) * step(0.8, hash12(ci + 1.9)) * smoothstep(sz, sz * 0.55, dd2);
+    }
+    col = mix(col, gc, uGrey);
     gl_FragColor = vec4(col, 1.0);
 }`, { uT: { value: 0 }, uWash: { value: 0 }, uWashCol: { value: new eng.T.Vector3() }, uLines: { value: 1 }, uWarp: { value: 0 }, uGrey: { value: 0 } });
         return {
@@ -966,6 +987,6 @@ void main() {
 
     global.MusicStageMvPlates = Object.freeze({
         register, registry, get: id => registry.get(id),
-        util: Object.freeze({ cel, figure, drawCel, blink, neonFigure, cjkTail, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
+        util: Object.freeze({ cel, figure, drawCel, blink, neonFigure, cjkTail, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, hollow, ghostWord, expressionOf, EXPRESSIONS })
     });
 })(window);
