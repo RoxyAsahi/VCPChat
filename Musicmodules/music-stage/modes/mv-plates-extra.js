@@ -68,7 +68,7 @@ void main() { vec4 c = texture2D(tMap, vUv); c.rgb = srgbDecode(c.rgb); gl_FragC
             const BAND = CH * 0.27;
             g.fillStyle = '#2c3346'; g.fillRect(6, 6, CW - 12, CH - 12);
             if (art) {
-                const winH = CH - 12 - BAND - 28;
+                const winH = CH - 12 - BAND - 10;
                 const s = wide ? Math.min((CW - 12) * 0.6 / art.w, winH / art.h) : Math.max((CW - 12) / art.w, (CH - 12) / art.h * 0.95) * 0.82;
                 const w = art.w * s, h = art.h * s;
                 g.save(); g.beginPath(); g.rect(6, 6, CW - 12, CH - 12 - BAND); g.clip();
@@ -78,7 +78,7 @@ void main() { vec4 c = texture2D(tMap, vUv); c.rgb = srgbDecode(c.rgb); gl_FragC
                 const R = P.util.rng((line?.index ?? 0) * 13 + 5);
                 for (let i = 0; i < 26; i += 1) { g.fillStyle = `rgba(235,240,255,${0.35 + R() * 0.5})`; g.fillRect(R() * CW, R() * CH * 0.6, 3, 3); }
                 g.strokeStyle = acc(0.55); g.lineWidth = 2; g.beginPath(); g.moveTo(CW * 0.1, CH * 0.62); g.lineTo(CW * 0.9, CH * 0.5); g.stroke();
-                if (wide) g.drawImage(art.canvas, Math.min(CW * 0.68 - w / 2, CW - 24 - w), 6 + 26 + (winH - h) / 2, w, h);
+                if (wide) g.drawImage(art.canvas, Math.min(CW * 0.68 - w / 2, CW - 24 - w), 6 + 8 + (winH - h) / 2, w, h);
                 else g.drawImage(art.canvas, CW * 0.66 - w / 2, 6 - h * 0.02, w, h);
                 g.restore();
             }
