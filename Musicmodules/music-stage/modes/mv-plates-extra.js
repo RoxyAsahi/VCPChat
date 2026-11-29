@@ -351,9 +351,8 @@ void main() {
         const bg = new eng.Pass(`
 void main() {
     vec2 px = fragPx();
-    vec3 col = vec3(0.012, 0.012, 0.02);
-    vec2 g = 40.0 - abs(mod(px, 80.0) - 40.0);
-    col += vec3(0.015, 0.01, 0.02) * pxLine(min(g.x, g.y), 1.0);
+    // 原版这一镜是纯黑底，只有贴边一圈细红框：不铺网格
+    vec3 col = vec3(0.006, 0.005, 0.009);
     gl_FragColor = vec4(col, 1.0);
 }`, {});
         let cache = { key: null, segs: null };
@@ -379,7 +378,7 @@ void main() {
                         if (sg.d0 > g) return;
                         const u = Math.min(1, (g - sg.d0) / Math.max(0.001, sg.d1 - sg.d0));
                         const ex = sg.x0 + (sg.x1 - sg.x0) * u, ey = sg.y0 + (sg.y1 - sg.y0) * u;
-                        b.lineWidth = Math.max(1, 3 - sg.depth * 0.7);
+                        b.lineWidth = Math.max(0.8, 2.2 - sg.depth * 0.55);
                         b.beginPath();
                         b.moveTo(cx + (sg.x0 * ca - sg.y0 * sa) * rad, cy + (sg.x0 * sa + sg.y0 * ca) * rad);
                         b.lineTo(cx + (ex * ca - ey * sa) * rad, cy + (ex * sa + ey * ca) * rad);
@@ -405,6 +404,13 @@ void main() {
                     P.util.typeWords(a, big, t, x, H * 0.38 + size * 0.95, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.4), upper });
                     a.restore();
                 }
+                // 贴边细红框（原版雪花镜四周那圈），顶边中间留一小段缺口放刻度字
+                const fi = Math.round(Math.min(W, H) * 0.032);
+                a.strokeStyle = 'rgba(224,58,98,0.85)'; a.lineWidth = 1.2;
+                a.beginPath();
+                a.moveTo(W / 2 - 60, fi); a.lineTo(fi, fi); a.lineTo(fi, H - fi); a.lineTo(W - fi, H - fi); a.lineTo(W - fi, fi); a.lineTo(W / 2 + 60, fi);
+                a.stroke();
+                hud.label(a, 'GROWTH  //  ' + hud.timecode(t), W / 2, fi + 3, { size: 9, align: 'center', colour: 'rgba(214,52,92,0.7)' });
                 P.util.plateFrame(a, f, W, H, { tag: 'CRYSTAL GROWTH', accent: 'cyan' });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.2 });
