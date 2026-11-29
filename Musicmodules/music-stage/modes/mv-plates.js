@@ -387,7 +387,7 @@ void main() {
                 const { W, H, t, lt } = f;
                 const ring = f.entry.variant === 1;
                 const impact = f.audio.impact;
-                bg.set({ uA: linear('#05060b'), uB: linear('#0a0c18'), uGlow: linear(ring ? '#16304a' : '#2a0f2a'), uGlowAt: [ring ? W * 0.3 : W * 0.74, H * 0.45], uGlowR: 600, uT: t, uGrid: 0.5, uPulse: Math.min(1, f.audio.power + impact) }).render(out);
+                bg.set({ uA: linear('#05060b'), uB: linear('#0a0c18'), uGlow: linear(ring ? '#16304a' : '#2a0f2a').map(v => v * (ring ? 0.45 : 1)), uGlowAt: [ring ? W * 0.3 : W * 0.74, H * 0.45], uGlowR: 600, uT: t, uGrid: 0.5, uPulse: Math.min(1, f.audio.power + impact) }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
