@@ -272,7 +272,12 @@ void main() {
     float lens = exp(-pow((r - 1.1) / 0.075, 2.0)) * (0.55 + 0.45 * (-p.y / max(r, 0.01)) * 0.6 + 0.2 * sin(atan(p.y, p.x) * 9.0 - uT));
     float photon = exp(-pow((r - 1.02) / 0.012, 2.0));
     float hole = smoothstep(1.0, 0.97, r);
-    vec3 back = mix(warm, hot, 0.5) * lens * 0.9 + hot * photon * 1.6;
+    // 盘的后半被引力弯到洞的上下，成一圈厚厚的暖色光带（原版黑洞最显眼的那道“帽檐”），带同样的流纹
+    float ly = -p.y / max(r, 0.01);
+    float lband = smoothstep(1.0, 1.08, r) * (1.0 - smoothstep(1.22 + 0.22 * max(ly, 0.0), 1.55 + 0.3 * max(ly, 0.0), r));
+    float la = atan(p.y, p.x), lstreak = 0.62 + 0.38 * sin(r * 58.0 + sin(la * 3.0 + uT * 0.3) * 2.2 - uT * 0.25) * (0.7 + 0.3 * sin(la * 11.0 - uT * 1.1));
+    float lensed = lband * lstreak * (0.35 + 0.65 * smoothstep(-0.6, 0.9, ly));
+    vec3 back = mix(warm, hot, 0.5) * lens * 0.9 + hot * photon * 1.6 + mix(warm, hot, 0.35) * lensed * 0.75;
     col += back * (1.0 - hole);
     col *= 1.0 - hole;
     // 盘的前半（pr.y > 0）盖在洞上，后半被洞挡住
