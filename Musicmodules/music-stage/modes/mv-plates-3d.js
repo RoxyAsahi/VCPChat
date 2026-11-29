@@ -498,7 +498,10 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                     const run = P.util.figure(ctx, eng, 'runFull', 'full', P.util.FULL).art;
                     if (run) {
                         const h = H * 0.42, w = h * run.w / run.h;
-                        const bob = Math.abs(Math.sin(t * 5.2)) * H * 0.012, rx = W * 0.14 - (1 - k) * 80, ry = H * 0.93 - h - bob;
+                        const bob = Math.abs(Math.sin(t * 5.2)) * H * 0.012, rx = W * 0.14 - (1 - k) * 80, ry = H * 0.88 - h - bob;
+                        // 地板上的倒影：上下翻转、压扁、很淡，跟着人一起颠
+                        a.save(); a.globalAlpha = 0.16 * k; a.translate(rx, H * 0.88 + bob * 0.5); a.scale(1, -0.32);
+                        a.drawImage(run.canvas, 0, -h, w, h); a.restore();
                         // 跑动残影：身后两道发光的淡影（叠加层），带一点青光
                         [[0.16, 0.3], [0.32, 0.12]].forEach(([dx, al]) => {
                             b.globalAlpha = al * k; b.drawImage(run.canvas, rx + w * dx, ry + H * 0.005, w, h);
