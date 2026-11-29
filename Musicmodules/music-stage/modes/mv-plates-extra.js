@@ -615,11 +615,12 @@ void main() {
         float under = smoothstep(0.0, 0.6, -slope) * smoothstep(0.3, 0.6, n * 0.65 + m * 0.45);
         col = mix(lo, hi, ridge * (0.45 + 0.55 * (1.0 - dist)));
         col *= 1.0 - under * 0.45;
-        col = mix(col, vec3(0.13, 0.13, 0.14), exp(-(px.y - hy) / 40.0) * 0.8);
+        col = mix(col, vec3(0.15, 0.15, 0.16), exp(-(px.y - hy) / 70.0) * 0.92); // 远处云头糊进地平线的雾里
         // 场景是线性色，经 gamma 后压暗要狠一点才看得出（原版这一镜近乎纯黑，只剩云头受光）
         col *= 1.0 - uDark * (0.72 + dist * 0.2);
         col += vec3(0.5, 0.5, 0.54) * uDark * pow(ridge, 3.0) * 0.12 * (1.0 - dist);
     } else {
+        col = mix(col, vec3(0.15, 0.15, 0.16), exp(-(hy - px.y) / 26.0) * 0.9);
         col *= 1.0 - uDark * 0.88;
     }
     // 星：核 + 光晕 + 水平拉丝
