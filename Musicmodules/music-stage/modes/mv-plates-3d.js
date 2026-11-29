@@ -140,6 +140,11 @@ void main() {
                 ropeMat.uniforms.uT.value = t;
                 ropeMat.uniforms.uPulse.value = impact;
                 eng.render3d(scene, camera, out);
+                // 宝石六个尖角投到屏幕上，轮流闪一下星芒（转到正对镜头的尖更亮）
+                const tips = [[0, 1.5625, 0], [0, -1.5625, 0], [1.25, 0, 0], [-1.25, 0, 0], [0, 0, 1.25], [0, 0, -1.25]].map(([x, y, z]) => {
+                    const p = new T.Vector3(x, y, z).applyMatrix4(gem.matrixWorld).project(camera);
+                    return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H, p.z];
+                });
                 camera.clearViewOffset();
 
                 const [la] = eng.layers;
@@ -195,8 +200,20 @@ void main() {
                     if (rows[1].length) P.util.typeWords(a, rows[1], t, x, y + size * 0.98, { size, fill: rgba('pink', 1), outline: rgba('pink', 0.55), upper });
                     a.restore();
                 }
+                const b = eng.layers[1].clear();
+                tips.forEach(([x, y], i) => {
+                    const q = ((t * 0.55 + i * 0.37) % 1.6) / 0.35;
+                    if (q > 1) return;
+                    const g = Math.sin(q * Math.PI) * enter, L = 26 + 40 * g + impact * 30;
+                    b.save(); b.translate(x, y); b.rotate(t * 0.4 + i);
+                    b.strokeStyle = `rgba(255,235,245,${0.85 * g})`; b.lineWidth = 1.4;
+                    b.beginPath(); b.moveTo(-L, 0); b.lineTo(L, 0); b.moveTo(0, -L * 0.6); b.lineTo(0, L * 0.6); b.stroke();
+                    const rg = b.createRadialGradient(0, 0, 0, 0, 0, 14); rg.addColorStop(0, `rgba(255,255,255,${g})`); rg.addColorStop(1, 'rgba(255,90,155,0)');
+                    b.fillStyle = rg; b.fillRect(-14, -14, 28, 28); b.restore();
+                });
                 P.util.plateFrame(a, f, W, H, { tag: 'REFRACTION CHAMBER' });
                 eng.comp(la.upload(), out);
+                eng.comp(eng.layers[1].upload(), out, { mode: 'add', gain: 1.3 });
                 return { bloom: 0.2, halation: 0, ca: 0.2 + impact * 1.0, vignette: 0.7, threshold: 1.2, grain: 0.15 };
             }
         };
