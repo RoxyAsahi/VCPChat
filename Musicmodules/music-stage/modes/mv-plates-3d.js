@@ -236,11 +236,11 @@ void main() {
     // 盘面（压扁的环）
     float c = cos(uTilt), s = sin(uTilt);
     vec2 pr = vec2(c * p.x + s * p.y, -s * p.x + c * p.y);
-    vec2 q = vec2(pr.x, pr.y / 0.2);
+    vec2 q = vec2(pr.x, pr.y / 0.16);
     float dop = 0.65 + 0.55 * (-pr.x / max(0.3, length(q)));
     float dk = disk(q, 0.0) * dop;
     // 透镜弯过来的盘（光晕圈）
-    float lens = exp(-pow((r - 1.12) / 0.1, 2.0)) * (0.55 + 0.45 * (-p.y / max(r, 0.01)) * 0.6 + 0.2 * sin(atan(p.y, p.x) * 9.0 - uT));
+    float lens = exp(-pow((r - 1.1) / 0.075, 2.0)) * (0.55 + 0.45 * (-p.y / max(r, 0.01)) * 0.6 + 0.2 * sin(atan(p.y, p.x) * 9.0 - uT));
     float photon = exp(-pow((r - 1.02) / 0.012, 2.0));
     float hole = smoothstep(1.0, 0.97, r);
     vec3 back = mix(warm, hot, 0.5) * lens * 0.9 + hot * photon * 1.6;
@@ -251,7 +251,7 @@ void main() {
     float vis = mix(1.0 - hole, 1.0, front);
     col += mix(warm, hot, clamp(dk - 0.6, 0.0, 1.0)) * dk * vis * (1.1 + uPulse * 0.6);
     // 外圈暖光
-    col += warm * 0.06 * exp(-r * r * 0.35) * (1.0 - hole);
+    col += warm * 0.02 * exp(-r * r * 0.35) * (1.0 - hole);
     gl_FragColor = vec4(col, 1.0);
 }`, { uT: { value: 0 }, uC: { value: new T.Vector2() }, uR: { value: 300 }, uTilt: { value: 0 }, uPulse: { value: 0 } });
 
