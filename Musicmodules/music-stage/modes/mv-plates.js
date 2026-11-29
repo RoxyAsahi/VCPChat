@@ -394,6 +394,15 @@ void main() {
                 }
                 // 先一笔笔把线稿画出来（笔尖带一颗亮点），再从上往下慢慢铺上颜色，线最后才退掉
                 if (art) { E.live.reveal = { draw, fill }; drawCel(a, b, art, x, y, w, h, { glow: 0.5 }); E.live.reveal = null; }
+                // 上完色后，一颗粉色四角星绕着她头部慢慢漂（原版标题停留那段）
+                const sk = prog(lt, dur * 0.82, dur * 0.92) * (1 - prog(lt, dur - 0.6, dur));
+                if (sk > 0) {
+                    const sx = x + w * (0.56 + 0.3 * Math.sin(t * 0.42)), sy = y + h * (0.2 + 0.13 * Math.sin(t * 0.67 + 1)), r = H * 0.028 * (0.75 + 0.25 * Math.sin(t * 2.6)) * sk;
+                    b.save(); b.translate(sx, sy); b.rotate(Math.sin(t * 0.5) * 0.3);
+                    b.fillStyle = rgba('pink', 0.95 * sk); b.beginPath();
+                    for (let i = 0; i < 4; i += 1) { const an = i * Math.PI / 2; b.moveTo(0, 0); b.quadraticCurveTo(Math.cos(an + 0.785) * r * 0.16, Math.sin(an + 0.785) * r * 0.16, Math.cos(an) * r, Math.sin(an) * r); b.quadraticCurveTo(Math.cos(an - 0.785) * r * 0.16, Math.sin(an - 0.785) * r * 0.16, 0, 0); }
+                    b.fill(); const sg = b.createRadialGradient(0, 0, 0, 0, 0, r * 0.8); sg.addColorStop(0, `rgba(255,255,255,${sk})`); sg.addColorStop(1, rgba('pink', 0)); b.fillStyle = sg; b.fillRect(-r, -r, r * 2, r * 2); b.restore();
+                }
                 else if (line && fill < 1) {
                     b.save(); b.globalAlpha = 1 - fill; b.beginPath(); b.rect(x - 10, y - 10, w + 20, (h + 20) * draw); b.clip();
                     b.drawImage(line.tinted, x, y, w, h); b.restore();
