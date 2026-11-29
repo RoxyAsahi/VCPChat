@@ -594,12 +594,16 @@ void main() {
                 const curW = words[cur];
                 const slam = curW ? prog(t, curW.start - 0.06, curW.start + 0.16, ease.outExpo) : 1;
                 const wash = curW ? (1 - prog(t, curW.start, curW.start + 0.35)) * 0.06 : 0;
-                const grey = f.entry.variant === 2 ? 1 : 0;
-                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey) * (f.entry.variant === 1 ? 0.15 : 1), uGrey: grey }).render(out);
+                // 一个长镜（9 秒以上、两句以上）：最后一句硬切成灰底巨字版（原版 STARRY OCEAN 之后接 BO / VOYAGE 那样），别十几秒一个样
+                let vEff = f.entry.variant;
+                const shot = f.shot || [];
+                if (vEff === 0 && shot.length >= 2 && f.entry.end - f.entry.start > 9 && line === shot[shot.length - 1]) vEff = 2;
+                const grey = vEff === 2 ? 1 : 0;
+                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey) * (vEff === 1 ? 0.15 : 1), uGrey: grey }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
-                const poster = f.entry.variant === 1;
+                const poster = vEff === 1;
                 // 底层巨字：这句的重词，出血到画外，透明度很低，慢慢漂
                                 // 左对齐那版（原版 BACKWARDS 镜）：右下侧脸半身 + 一根根往上升的青色光丝，左边两排大字
                 if (poster) {
