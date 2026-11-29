@@ -613,9 +613,11 @@ void main() {
         col = mix(lo, hi, ridge * (0.45 + 0.55 * (1.0 - dist)));
         col *= 1.0 - under * 0.45;
         col = mix(col, vec3(0.13, 0.13, 0.14), exp(-(px.y - hy) / 40.0) * 0.8);
-        col *= 1.0 - uDark * (0.35 + dist * 0.5);
+        // 场景是线性色，经 gamma 后压暗要狠一点才看得出（原版这一镜近乎纯黑，只剩云头受光）
+        col *= 1.0 - uDark * (0.72 + dist * 0.2);
+        col += vec3(0.5, 0.5, 0.54) * uDark * pow(ridge, 3.0) * 0.12 * (1.0 - dist);
     } else {
-        col *= 1.0 - uDark * 0.55;
+        col *= 1.0 - uDark * 0.88;
     }
     // 星：核 + 光晕 + 水平拉丝
     vec2 d = px - uStar;
@@ -635,7 +637,7 @@ void main() {
                 const v = f.entry.variant;
                 const star = [W * 0.5, H * (v === 1 ? 0.56 : 0.64)];
                 const flare = 0.8 + f.audio.impact * 0.8 + Math.sin(t * 1.7) * 0.08 + prog(lt, 0, 0.6) * 0.2;
-                bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare, uDark: v === 1 ? 0.6 : 0 }).render(out);
+                bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare, uDark: v === 1 ? 1 : 0 }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
@@ -664,7 +666,7 @@ void main() {
                 P.util.plateFrame(a, f, W, H, { tag: 'STARRY OCEAN', accent: 'pink' });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.3 });
-                return { bloom: v === 1 ? 0.55 : 0.8, halation: 0.05, vignette: v === 1 ? 0.75 : 0.5, threshold: 0.9, grain: 0.6 };
+                return { bloom: v === 1 ? 0.6 : 0.8, halation: 0.05, vignette: v === 1 ? 0.75 : 0.5, threshold: 0.9, grain: 0.6 };
             }
         };
     });
