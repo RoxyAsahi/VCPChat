@@ -376,6 +376,9 @@ void main() {
                     a.restore();
                 }
                 P.util.plateFrame(a, f, W, H, { tag: 'FIRST SNOW  //  NOSE CONTACT', accent: 'pink' });
+                // 切走前半秒整屏提成灰白（原版碰雪那镜收尾的一闪）
+                const toCut = f.entry.end - t, fl = toCut < 0.6 ? 1 - Math.max(0, toCut) / 0.6 : 0;
+                if (fl > 0) { a.fillStyle = `rgba(196,196,202,${0.6 * fl * fl})`; a.fillRect(0, 0, W, H); }
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.3 });
                 return { bloom: 0.5, halation: 0.03, vignette: 0.6, threshold: 1.0 };
