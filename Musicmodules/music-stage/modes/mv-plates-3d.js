@@ -707,12 +707,8 @@ void main() {
             render(f, out) {
                 const { W, H, t, lt } = f;
                 bg.set({}).render(out);
-                // 每一句她都从右边跑进来、跑出左边，下一句再从右边切回来；镜头跟着她横移一点
-                const ls = f.shot || [], uAt = (tt) => {
-                    let s0 = f.entry.start, s1 = f.entry.end;
-                    for (let i = 0; i < ls.length; i += 1) if (ls[i].startTime - 0.25 <= tt) { s0 = ls[i].startTime - 0.25; s1 = i + 1 < ls.length ? ls[i + 1].startTime - 0.25 : f.entry.end; }
-                    return 0.93 - prog(tt, s0, Math.max(s0 + 1.5, s1), (k) => k * 0.8 + ease.inOutSine(k) * 0.2) * 0.9;
-                };
+                // 原版：她大约两秒多就从一头跑到另一头，跑出画面后镜头切回去再跑一趟；镜头跟着她横移一点
+                const uAt = (tt) => 0.95 - (((tt - f.entry.start) % 2.4 + 2.4) % 2.4) / 2.4 * 0.92;
                 const u = uAt(t);
                 camera.aspect = W / H; camera.updateProjectionMatrix();
                 const pan = (u - 0.5) * 1.1;
@@ -750,6 +746,9 @@ void main() {
                     const h = H * 0.34, w = h * fig.w / fig.h;
                     const bob = Math.abs(Math.sin(t * 6)) * H * 0.012;
                     const x = pos.x - w * 0.55, y = pos.y - h * 0.97 - bob;
+                    // 身后一团粉色光晕（原版人物整个被粉光包着）
+                    const hg = b.createRadialGradient(x + w * 0.5, y + h * 0.45, 0, x + w * 0.5, y + h * 0.45, h * 0.6); hg.addColorStop(0, rgba('pink', 0.32 * (1 - sil))); hg.addColorStop(1, rgba('pink', 0));
+                    b.fillStyle = hg; b.fillRect(x + w * 0.5 - h * 0.6, y + h * 0.45 - h * 0.6, h * 1.2, h * 1.2);
                     if (!P.util.neonFigure(a, b, eng, fg, x, y, w, h, { alpha: 1 - sil * 0.85 })) {
                         P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.7, tint: '#ff9cc8', alpha: 1 - sil * 0.85 });
                     }
