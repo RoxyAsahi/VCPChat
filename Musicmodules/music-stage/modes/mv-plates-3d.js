@@ -35,7 +35,7 @@ void main() {
     vec3 L1 = normalize(vec3(-0.5, 0.8, 0.6)), L2 = normalize(vec3(0.8, -0.2, 0.4));
     float d1 = max(dot(n, L1), 0.0), d2 = max(dot(n, L2), 0.0);
     float fr = pow(1.0 - max(dot(n, vV), 0.0), 3.0);
-    vec3 silver = vec3(0.84, 0.83, 0.86) * (0.12 + 0.95 * d1) + uCyan * d2 * 0.25;
+    vec3 silver = vec3(0.9, 0.89, 0.93) * (0.26 + 0.9 * d1) + uCyan * d2 * 0.25;
     vec3 col = mix(vec3(0.03, 0.025, 0.035), silver, m);
     col += uPink * fr * (0.45 + uPulse) * (0.4 + 0.6 * m);
     float spec = pow(max(dot(reflect(-L1, n), vV), 0.0), 30.0);
@@ -51,15 +51,16 @@ void main() {
     // 细密的斜绞纹：远处自然糊成金属灰，近处看得见一股股
     float u = vUv.x * 2100.0 + vUv.y * 6.2831 * 7.0 - uT * 2.0;
     float aa = fwidth(u) * 1.2;
-    float m = smoothstep(-aa, aa, sin(u) - 0.1);
+    float m = smoothstep(-aa, aa, sin(u) + 0.12);
     vec3 L1 = normalize(vec3(-0.5, 0.8, 0.6)), Lp = normalize(vec3(0.9, 0.35, 0.2));
     float d1 = max(dot(n, L1), 0.0);
     float fr = pow(1.0 - max(dot(n, vV), 0.0), 3.0);
-    vec3 base = vec3(0.86, 0.85, 0.9) * (0.12 + 0.95 * d1);
+    // 原版的绳环是亮白的：环境光抬高，背光面也不掉成灰
+    vec3 base = vec3(0.95, 0.94, 0.98) * (0.34 + 0.85 * d1);
     vec3 col = mix(base * 0.08, base, m);
     float spec = pow(max(dot(reflect(-L1, n), vV), 0.0), 18.0);
     col += vec3(1.0) * spec * (0.35 + 0.65 * m) * 0.9;
-    col += uPink * (fr * 0.35 + pow(max(dot(n, Lp), 0.0), 3.0) * 0.55) * (0.8 + uPulse) * (0.3 + 0.7 * m);
+    col += uPink * (fr * 0.6 + pow(max(dot(n, Lp), 0.0), 3.0) * 0.7) * (0.8 + uPulse) * (0.3 + 0.7 * m);
     gl_FragColor = vec4(col, 1.0);
 }`;
     const ROPE_VS = `
