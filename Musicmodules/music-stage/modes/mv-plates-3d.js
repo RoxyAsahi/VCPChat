@@ -615,8 +615,10 @@ void main() {
                 const v = f.entry.variant;
                 bg.set({}).render(out);
                 camera.aspect = W / H; camera.updateProjectionMatrix();
-                camera.position.set(0, 2.1, 9.6);
-                camera.lookAt(0, -0.2, 0);
+                // 开场先贴得很近（带子撑出画面），2.6 秒内拉远到全景（原版 riddle 那一镜的进法）
+                const pull = prog(lt, 0, 2.6, ease.outCubic), cz = 4.2 + 5.4 * pull;
+                camera.position.set(1.4 * (1 - pull), 0.9 + 1.2 * pull, cz);
+                camera.lookAt(0, -0.2 - 0.3 * (1 - pull), 0);
                 mesh.rotation.set(0.12, t * 0.1 + v, -0.1); mesh.scale.set(1.3, 1, 1.0);
                 mesh.position.set(0, v === 2 ? 0.45 : (v === 1 ? -0.55 : -0.7), 0);
                 mesh.updateMatrixWorld();
