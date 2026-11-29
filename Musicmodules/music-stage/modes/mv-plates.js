@@ -857,16 +857,21 @@ void main() {
                 const fig = hands?.ready ? null : figure(ctx, eng, 'bustSide', 'bust', BUST);
                 const ln = fig?.rec?.ready ? neon(eng, fig.rec, fig.key, fig.opts, [[0, '#2a2a36'], [1, '#d23a5e']]) : null;
                 if (hands?.ready) {
-                    // 两只手隔着一点距离伸向对方（插画在才用）：从两边往中间慢慢靠近，最后停在差一点点的地方
+                    // 两只手隔着一点距离伸向对方（插画在才用）：先慢慢靠近，盖章（放手）之后右边那只手往外退开；
+                    // 右手描成红色铅笔线（原版的手是一黑一红两种笔）
                     const im = hands.img, iw = bw - 12, ih = iw * im.height / im.width;
                     const ch = Math.min(ih, bh - 24), cw = ch * im.width / im.height;
-                    const near = prog(lt, 0.4, Math.max(2.5, (f.entry.end - f.entry.start) * 0.6), ease.inOutSine);
+                    const sd = Math.max(4, f.entry.end - f.entry.start);
+                    const near = prog(lt, 0.4, sd * 0.45, ease.inOutSine);
+                    const away = prog(lt, sd * 0.62, sd * 0.98, ease.inOutSine);
                     const gap = (1 - near) * cw * 0.08;
                     a.save(); a.beginPath(); a.rect(bx + 1, by + 15, bw - 2, bh - 16); a.clip();
                     a.globalAlpha = 0.92;
                     const ix = bx + bw / 2 - cw / 2, iy = by + 18 + (bh - 22 - ch) / 2;
                     a.drawImage(im, 0, 0, im.width / 2, im.height, ix - gap, iy, cw / 2, ch);
-                    a.drawImage(im, im.width / 2, 0, im.width / 2, im.height, ix + cw / 2 + gap, iy, cw / 2, ch);
+                    if ('filter' in a) a.filter = 'grayscale(1) sepia(1) saturate(5) hue-rotate(-38deg) brightness(1.05)';
+                    a.drawImage(im, im.width / 2, 0, im.width / 2, im.height, ix + cw / 2 + gap + away * cw * 0.12, iy, cw / 2, ch);
+                    if ('filter' in a) a.filter = 'none';
                     a.restore();
                 } else if (ln) {
                     const h = bh - 26, w = h * ln.w / ln.h;
