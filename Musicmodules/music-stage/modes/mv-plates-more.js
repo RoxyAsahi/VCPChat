@@ -69,7 +69,9 @@ void main() {
                 const impact = f.audio.impact;
                 // 光点从右上慢慢移到中间；变体 1 停在左边
                 const fx = v === 1 ? 0.3 + lt * 0.006 : 0.66 - lt * 0.01;
-                bg.set({ uT: t, uFlare: new eng.T.Vector2(clamp(fx, 0.15, 0.85), 0.3 + Math.sin(t * 0.3) * 0.02), uFlareK: 0.8 + impact * 0.8 }).render(out);
+                // 原版星芒是一大团菱形白光，整镜慢慢往左下沉向她，碰到时闪白、地面炸出青色射线
+                const sink = prog(lt, 0, Math.max(3, f.entry.end - f.entry.start) * 0.62, ease.inOutSine), flX = clamp(fx, 0.15, 0.85) - sink * 0.12, flY = 0.3 + sink * 0.26 + Math.sin(t * 0.3) * 0.02;
+                bg.set({ uT: t, uFlare: new eng.T.Vector2(flX, flY), uFlareK: 1.3 + impact * 0.8 }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
@@ -96,7 +98,7 @@ void main() {
                 if (ctx.art?.flyFull?.ready) {
                     const art = P.util.figure(ctx, eng, 'flyFull', 'full', P.util.FULL).art, dur = Math.max(3, f.entry.end - f.entry.start), q = prog(lt, 0, dur * 0.65, ease.inCubic);
                     if (art && q < 1) {
-                        const tx = clamp(fx, 0.15, 0.85) * W, ty = H * 0.3, h = H * (0.2 - 0.17 * q), w = h * art.w / art.h;
+                        const tx = flX * W, ty = H * flY, h = H * (0.2 - 0.17 * q), w = h * art.w / art.h;
                         const cx = tx + (W * 0.9 - tx) * (1 - q), cy = ty + (H * 0.17 - ty) * (1 - q);
                         a.save(); a.translate(cx, cy); a.rotate(-0.5 - q * 0.4); P.util.drawCel(a, b, art, -w / 2, -h / 2, w, h, { glow: 0.8, tint: '#ffd2e4', alpha: 1 - prog(q, 0.85, 1) }); a.restore();
                         const tr = b.createLinearGradient(cx, cy, cx + W * 0.06, cy - H * 0.04); tr.addColorStop(0, `rgba(255,210,235,${0.5 * (1 - q)})`); tr.addColorStop(1, 'rgba(255,210,235,0)');
