@@ -569,8 +569,9 @@ void main() {
                     const tilt = 1 - prog(lt, 0.5, 3.0, ease.inOutCubic);
                     if (tilt > 0) sky.set({ uT: t }).render(out);
                     camera.aspect = W / H; camera.updateProjectionMatrix();
-                    camera.position.set(-0.6 + push * 0.5, 6.2 - push * 1.6 - tilt * 4.6, 5.2 - push * 1.4 + tilt * 3.0);
-                    camera.lookAt(0.3, tilt * 2.6, 0.2 - tilt * 6);
+                    // 落定后镜头看向信纸偏下方，整张纸（底下的小猫和火漆章）停在播放条上方
+                    camera.position.set(-0.6 + push * 0.5, 6.6 - push * 0.7 - tilt * 5.0, 5.6 - push * 0.6 + tilt * 2.6);
+                    camera.lookAt(0.3, tilt * 2.6, 0.62 - tilt * 6.42);
                     paper.rotation.set(-Math.PI / 2 + (1 - fall) * 1.1, Math.sin(lt * 2.2) * (1 - fall) * 0.5, -0.35 + (1 - fall) * 0.9 + push * 0.2);
                     paper.position.set(0.6 + (1 - fall) * 1.5, 0.04 + (1 - fall) * 4.5, 0.2 - (1 - fall) * 2);
                     paperMat.uniforms.uCurl.value = 0.3 + (1 - fall) * 1.2 + Math.sin(t * 1.3) * 0.04;
