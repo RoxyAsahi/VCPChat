@@ -405,15 +405,15 @@ void main() {
                     const text = big.map(w => display(w.text, upper)).join('');
                     const size = fit(a, text, 'display', 900, Math.min(W * 0.5, W * 0.48 - H * (soar ? 0.17 : 0.12) - x), H * 0.13, 30); // 右边停在人物头发前
                     // 原版湖面的巨字是空心的（BRANCHES / SOAR 只有一圈描边），唱到的字也只是描边变亮、里面透一点
-                    const col = soar ? 'pink' : '#5f7fb4';
-                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba(col, soar ? 0.22 : 0.14), outline: rgba(col, soar ? 0.6 : 0.5), upper, pop: false });
+                    const col = soar ? 'pink' : '#7090c6'; // 夜色里原来的灰蓝几乎看不见，提亮一档
+                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba(col, soar ? 0.22 : 0.14), outline: rgba(col, soar ? 0.6 : 0.62), upper, pop: false });
                     // 唱到的字再描一圈亮边（描边才是这一镜的字）
                     let sungTo = 0;
                     big.forEach((w) => { if (t >= w.start - 0.03) sungTo += E.graphemes(display(w.text, upper)).length; });
                     if (sungTo) {
                         const gs = E.graphemes(text).slice(0, sungTo).join('');
                         a.font = font('display', size, 900); a.lineJoin = 'round';
-                        const st = rgba(soar ? 'pink' : '#8fb0e0', 0.9), lw = Math.max(1.2, size * 0.022), sk = Math.round(Math.hypot(a.getTransform().a, a.getTransform().b) * 4) / 4 || 1;
+                        const st = rgba(soar ? 'pink' : '#c4d9f8', 0.95), lw = Math.max(1.2, size * 0.022), sk = Math.round(Math.hypot(a.getTransform().a, a.getTransform().b) * 4) / 4 || 1;
                         let gx = x;
                         for (const g of E.graphemes(gs)) { const wd = a.measureText(g).width; if (g.trim()) { const o = P.util.hollow(g, a.font, wd, size, st, sk, lw); a.drawImage(o, gx - o.pad, y0 + size * 0.95 - o.base, o.w, o.h); } gx += wd; }
                     }
