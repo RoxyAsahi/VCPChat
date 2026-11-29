@@ -553,7 +553,7 @@ void main() {
                 const art = (cat ? P.util.figure(ctx, eng, 'withCat', 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST)).art;
                 if (art) {
                     const push = prog(lt, 0, Math.max(6, f.entry.end - f.entry.start), ease.inOutSine);
-                    const h = H * ((cat ? (f.line ? 0.6 : 0.74) : 0.9) + 0.06 * push), w = h * art.w / art.h;
+                    const h = H * ((cat ? (f.line ? 0.54 : 0.74) : 0.9) + 0.06 * push), w = h * art.w / art.h;
                     const x = (f.line ? W * 0.5 : W * 0.66) - w / 2, y = H - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
                     P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.65, tint: '#ffc78a', alpha: prog(lt, 0, 1.2) });
                 }
@@ -567,7 +567,14 @@ void main() {
                     const upper = isLatin(line.fullText);
                     // 原版雪夜那种：居中，上面一行斜体衬线小字，下面两排粗黑大字（上排骨白、下排金色，没唱到的空心）
                     let kidx = key < 0 ? 0 : key;
-                    if (!upper) kidx = Math.max(kidx, words.length - 4);
+                    if (!upper) {
+                        // 中文：从句尾往前取到 8 个字做两排大字（至少 4 个字），前面的做小字
+                        let n = 0, k = words.length;
+                        const len = w => [...String(w.text || '').trim()].length;
+                        while (k > 0 && n + len(words[k - 1]) <= 8) { n += len(words[k - 1]); k -= 1; }
+                        if (n < 4 && k > 0) k -= 1;
+                        kidx = k;
+                    }
                     const pre = words.slice(0, kidx).map(w => w.text).join('').trim();
                     const big = words.slice(kidx);
                     a.font = font('display', 100, 900);
