@@ -674,6 +674,7 @@ void main() {
     /* ───────────── 雪落鼻尖 snowtouch（侧脸仰头，一片雪花停在鼻尖；左上两行小字，关键词粉色） ───────────── */
 
     P.register('snowtouch', (ctx) => {
+        let handSprite = null;
         const { eng } = ctx;
         const bg = new eng.Pass(`
 uniform float uT;
@@ -750,14 +751,22 @@ void main() {
                             const hx = tipX - hw * 0.02, hy = tipY - hh * ((im.height * 0.477 - cy0) / ch);
                             // 手的插画皮肤是透明的（只有线），在夜里改成白色发光线稿；袖口照原色画
                             const cut = 0.68, al = prog(lt, 0, 0.8);
-                            a.save(); a.globalAlpha = al; a.filter = 'brightness(0) invert(1)';
-                            a.shadowColor = 'rgba(255,150,200,0.9)'; a.shadowBlur = 14;
-                            a.drawImage(im, cx0, cy0, cw * cut, ch, hx, hy, hw * cut, hh);
-                            a.drawImage(im, cx0, cy0, cw * cut, ch, hx, hy, hw * cut, hh);
-                            a.restore();
-                            b.save(); b.globalAlpha = al * 0.8; b.filter = 'brightness(0) invert(1) blur(2px)';
-                            b.drawImage(im, cx0, cy0, cw * cut, ch, hx, hy, hw * cut, hh);
-                            b.restore();
+                            // 白色发光手和它的柔光只算一次（滤镜+阴影每帧现算要几十毫秒），之后每帧只贴图
+                            const sc = eng.size.scale, pad = 24, sw = hw * cut, key = `${sw.toFixed(1)}x${hh.toFixed(1)}@${sc.toFixed(3)}`;
+                            if (handSprite?.key !== key || handSprite.im !== im) {
+                                const mk = (fx, twice, glow) => {
+                                    const c = document.createElement('canvas');
+                                    c.width = Math.ceil((sw + pad * 2) * sc); c.height = Math.ceil((hh + pad * 2) * sc);
+                                    const g = c.getContext('2d');
+                                    g.setTransform(sc, 0, 0, sc, pad * sc, pad * sc); g.filter = fx;
+                                    if (glow) { g.shadowColor = 'rgba(255,150,200,0.9)'; g.shadowBlur = 14; }
+                                    for (let n = twice ? 2 : 1; n > 0; n -= 1) g.drawImage(im, cx0, cy0, cw * cut, ch, 0, 0, sw, hh);
+                                    return c;
+                                };
+                                handSprite = { key, im, line: mk('brightness(0) invert(1)', true, true), soft: mk('brightness(0) invert(1) blur(2px)', false, false) };
+                            }
+                            a.save(); a.globalAlpha = al; a.drawImage(handSprite.line, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); a.restore();
+                            b.save(); b.globalAlpha = al * 0.8; b.drawImage(handSprite.soft, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); b.restore();
                             a.save(); a.globalAlpha = al;
                             a.drawImage(im, cx0 + cw * cut, cy0, cw * (1 - cut), ch, hx + hw * cut, hy, hw * (1 - cut), hh);
                             a.restore();

@@ -877,9 +877,16 @@ void main() {
                     a.globalAlpha = 0.92;
                     const ix = bx + bw / 2 - cw / 2, iy = by + 18 + (bh - 22 - ch) / 2;
                     a.drawImage(im, 0, 0, im.width / 2, im.height, ix - gap, iy, cw / 2, ch);
-                    if ('filter' in a) a.filter = 'grayscale(1) sepia(1) saturate(5) hue-rotate(-38deg) brightness(1.05)';
-                    a.drawImage(im, im.width / 2, 0, im.width / 2, im.height, ix + cw / 2 + gap + away * cw * 0.12, iy, cw / 2, ch);
-                    if ('filter' in a) a.filter = 'none';
+                    // 右半只手染成暖色：滤镜只在第一次算一张图缓存起来，不每帧现算
+                    const sc = eng.size.scale, wk = `${cw.toFixed(1)}x${ch.toFixed(1)}@${sc.toFixed(3)}`;
+                    if (im.__warmHalf?.key !== wk) {
+                        const c = document.createElement('canvas'); c.width = Math.ceil(cw / 2 * sc); c.height = Math.ceil(ch * sc);
+                        const g = c.getContext('2d');
+                        if ('filter' in g) g.filter = 'grayscale(1) sepia(1) saturate(5) hue-rotate(-38deg) brightness(1.05)';
+                        g.drawImage(im, im.width / 2, 0, im.width / 2, im.height, 0, 0, cw / 2 * sc, ch * sc);
+                        im.__warmHalf = { key: wk, canvas: c };
+                    }
+                    a.drawImage(im.__warmHalf.canvas, 0, 0, cw / 2 * sc, ch * sc, ix + cw / 2 + gap + away * cw * 0.12, iy, cw / 2, ch);
                     a.restore();
                 } else if (ln) {
                     const h = bh - 26, w = h * ln.w / ln.h;

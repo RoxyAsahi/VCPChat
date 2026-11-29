@@ -211,7 +211,7 @@
 
         const readableLine = l => l && Runtime.readableText(l.fullText);
 
-        const buildF = (frame, entry, s) => {
+        const buildF = (frame, entry, s, quiet = false) => {
             const t = frame.playbackTime;
             const lines = frame.lines;
             const shot = entry.lines.map(i => lines[i]).filter(readableLine);
@@ -226,7 +226,7 @@
             if (first) for (let i = first.index - 1; i >= 0 && prevLines.length < 4; i -= 1) if (readableLine(lines[i])) prevLines.push(lines[i]);
             let next = null;
             for (let i = Math.max(0, frame.currentLineIndex + 1); i < lines.length; i += 1) if (readableLine(lines[i]) && lines[i].startTime > t) { next = lines[i]; break; }
-            const a = onset.update(frame);
+            const a = quiet ? { impact: 0 } : onset.update(frame);
             const k = s.reducedMotion ? 0 : s.audioReactivity;
             const track = frame.track || {};
             return {
@@ -248,9 +248,44 @@
             };
         };
 
+        // 预热：插画都到齐后，趁空闲把每种镜头先画一遍（插画预处理、图片解码、着色器编译都在这时做完），
+        // 免得切到那一镜时第一帧卡住零点几秒到一秒多
+        const warm = { tl: null, queue: [], handle: 0 };
+        const idle = global.requestIdleCallback ? fn => global.requestIdleCallback(fn, { timeout: 500 }) : fn => setTimeout(fn, 80);
+        const artSettled = () => Object.values(art).every(r => !r || r.ready || r.failed);
+        const warmStep = () => {
+            warm.handle = 0;
+            if (!eng || lost || paused || !latestFrame || warm.tl !== timeline || !warm.queue.length) return;
+            const entry = warm.queue.shift();
+            if (entry !== timeline.at(latestFrame.playbackTime)) {
+                const E = global.MusicStageMvEngine;
+                const live = E?.live ? { t: E.live.t, power: E.live.power, reveal: E.live.reveal } : null;
+                try {
+                    const plate = plateOf(entry.plate);
+                    if (plate) {
+                        const f = buildF({ ...latestFrame, playbackTime: entry.start + Math.min(1, (entry.end - entry.start) / 2), currentLineIndex: -1 }, entry, settings(), true);
+                        if (live) { E.live.t = f.t; E.live.power = 0; E.live.reveal = null; }
+                        plate.render(f, eng.hdr);
+                    }
+                } catch (_) { /* 预热失败不要紧，正式画到这一镜时会再报 */ }
+                finally { if (live) Object.assign(E.live, live); }
+            }
+            if (warm.queue.length) warm.handle = idle(warmStep);
+        };
+        const scheduleWarm = (tl) => {
+            if (warm.tl === tl || !artSettled()) return;
+            warm.tl = tl;
+            const seen = new Set();
+            warm.queue = tl.entries.filter((e) => { const k = `${e.plate}:${e.variant ?? 0}`; if (seen.has(k)) return false; seen.add(k); return true; });
+            if (!warm.handle) warm.handle = idle(warmStep);
+        };
+
+        // 尺寸只在容器真的变了才重新量（每帧读 clientWidth 会逼浏览器重排）
+        let sizeDirty = true;
         const draw = (frame, s) => {
-            resize();
+            if (sizeDirty || !global.ResizeObserver) { sizeDirty = false; resize(); }
             const tl = getTimeline(frame);
+            scheduleWarm(tl);
             const entry = tl.at(frame.playbackTime);
             if (!entry) return;
             const plate = plateOf(entry.plate);
@@ -339,6 +374,12 @@
             });
             loadArt(settings().nova);
             resize();
+            if (global.ResizeObserver) {
+                const ro = new global.ResizeObserver(() => { sizeDirty = true; });
+                ro.observe(mode.root);
+                mode.scope.add(() => ro.disconnect());
+            }
+            mode.scope.add(() => { if (warm.handle) (global.cancelIdleCallback || clearTimeout)(warm.handle); warm.queue = []; });
         }
         return mode;
     };
