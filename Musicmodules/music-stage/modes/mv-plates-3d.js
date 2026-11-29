@@ -592,8 +592,9 @@ void main() {
                 if (art && f.line) {
                     // 唱词时：暗色人影 + 青色描线，手边一团暖金光（原版雪夜那一镜的画法）
                     const push = prog(lt, 0, Math.max(6, dur), ease.inOutSine);
-                    const h = H * ((cat ? 0.56 : 0.66) + 0.05 * push), w = h * art.w / art.h;
-                    const x = W * 0.5 - w / 2, y = H - h - H * 0.04 + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
+                    // 底下压着播放条，人整个放在播放条上方（不让下半身被挡）
+                    const h = H * ((cat ? 0.5 : 0.6) + 0.04 * push), w = h * art.w / art.h;
+                    const x = W * 0.5 - w / 2, y = H * 0.87 - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
                     const al = prog(lt, 0, 1.2);
                     const gx = x + w * (cat ? 0.3 : 0.6), gy = y + h * (cat ? 0.72 : 0.6), gr = h * (0.42 + 0.06 * Math.sin(t * 1.7) + 0.08 * f.audio.impact);
                     const g = b.createRadialGradient(gx, gy, 0, gx, gy, gr);
