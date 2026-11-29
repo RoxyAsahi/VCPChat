@@ -769,7 +769,8 @@ void main() {
                     a.restore();
                     const lp = clamp((t - line.startTime) / Math.max(0.3, line.endTime - line.startTime));
                     if (!poster && grey) {
-                        hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.7, rgba('bone', 0.12));
+                        hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.7, rgba('bone', 0.3)); // 底轨要看得见，不然粉色进度像一截孤零零的线
+                        a.fillStyle = rgba('bone', 0.45); for (const x of [W * 0.3, W * 0.5, W * 0.7]) a.fillRect(x - 0.5, H * 0.8 - 35, 1, 10);
                         hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.3 + W * 0.4 * lp, rgba('pink', 0.9), 2);
                     }
                 }
