@@ -60,7 +60,10 @@ void main() {
                 const S = 1.3, W = f.W / S, H = f.H / S;
                 const x0 = W * 0.05, x1 = W * 0.95, y0 = H * 0.2;
                 const drift = Math.sin(lt * 0.3) * 3;
-                a.save(); a.scale(S, S); a.translate(drift, 0);
+                // 盖章那一下整张纸被砸得一震（衰减的抖动）
+                const st0 = Math.max(2, (f.entry.end - f.entry.start) * 0.7) + 0.14, hitAge = lt - st0;
+                const shake = hitAge > 0 && hitAge < 0.35 ? Math.exp(-hitAge * 14) * 5 : 0;
+                a.save(); a.scale(S, S); a.translate(drift + Math.sin(hitAge * 90) * shake, Math.cos(hitAge * 70) * shake * 0.8);
                 // 装订孔
                 a.fillStyle = 'rgba(20,20,26,0.9)';
                 [0.22, 0.48, 0.74].forEach(v => { a.beginPath(); a.arc(W * 0.025, H * v, 7, 0, Math.PI * 2); a.fill(); });
@@ -197,6 +200,12 @@ void main() {
                     a.strokeStyle = RED; a.lineWidth = 3; a.strokeRect(-92, -26, 184, 46);
                     a.lineWidth = 1; a.strokeRect(-86, -20, 172, 34);
                     a.font = font('display', 26, 900); a.fillStyle = RED; a.textAlign = 'center'; a.fillText('RELEASED', 0, 7);
+                    // 印泥溅出的几粒小点 + 落下瞬间的一圈压痕
+                    if (hitAge > 0) {
+                        const Rr = P.util.rng(77); a.fillStyle = RED;
+                        for (let i = 0; i < 9; i += 1) { const an = Rr() * Math.PI * 2, d = 100 + Rr() * 30; a.globalAlpha = 0.5; a.beginPath(); a.arc(Math.cos(an) * d, Math.sin(an) * d * 0.35, 1 + Rr() * 2, 0, Math.PI * 2); a.fill(); }
+                        if (hitAge < 0.3) { a.globalAlpha = 0.35 * (1 - hitAge / 0.3); a.strokeStyle = RED; a.lineWidth = 2; const e = 1 + hitAge * 1.2; a.strokeRect(-92 * e, -26 * e, 184 * e, 46 * e); }
+                    }
                     a.restore();
                 }
                 a.restore();
