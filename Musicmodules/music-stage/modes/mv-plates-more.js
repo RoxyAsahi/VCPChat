@@ -276,6 +276,24 @@ void main() {
                     if (tr) { a.font = font('sans', 12, 400); a.fillStyle = l === cur ? 'rgba(40,40,52,0.6)' : 'rgba(40,40,52,0.35)'; a.fillText(fitStr(a, tr, W * 0.45), x0, y + size * 0.85); }
                     y += size * 2.1;
                 });
+                // 歌词下面一张铅笔画的气温小图：零度虚线，曲线跟右上角的读数一起往上爬，笔尖是一颗点
+                {
+                    const gx = x0, gw = W * 0.24, gh = H * 0.1, gy = Math.max(H * 0.58, y - H * 0.02);
+                    if (gy + gh < H * 0.7) {
+                        const ty = (v) => gy + gh * (1 - (v + 14) / 28);
+                        a.save(); a.strokeStyle = FAINT; a.lineWidth = 1; a.lineCap = 'round';
+                        a.beginPath(); a.moveTo(gx, gy - 4); a.lineTo(gx, gy + gh); a.lineTo(gx + gw, gy + gh); a.stroke();
+                        a.setLineDash([3, 4]); a.beginPath(); a.moveTo(gx, ty(0)); a.lineTo(gx + gw, ty(0)); a.stroke(); a.setLineDash([]);
+                        a.font = font('mono', 8, 700); a.fillStyle = FAINT; a.fillText('0°', gx - 16, ty(0) + 3); a.fillText('TEMP / DAY', gx + 4, gy - 6);
+                        a.strokeStyle = INK; a.lineWidth = 1.4; a.beginPath();
+                        const n = Math.max(1, Math.round(p * 40));
+                        for (let i = 0; i <= n; i += 1) { const q = i / 40, v = -12.4 + q * 23.2 + Math.sin(q * 23) * 1.4; i ? a.lineTo(gx + gw * q, ty(v)) : a.moveTo(gx, ty(v)); }
+                        a.stroke();
+                        const q = n / 40, v = -12.4 + q * 23.2 + Math.sin(q * 23) * 1.4;
+                        a.fillStyle = v < 0 ? 'rgba(70,170,230,0.95)' : RED; a.beginPath(); a.arc(gx + gw * q, ty(v), 3, 0, Math.PI * 2); a.fill();
+                        a.restore();
+                    }
+                }
                 // 红勾 + 批注
                 const ck = prog(p, 0.25, 0.4);
                 if (ck > 0) {
