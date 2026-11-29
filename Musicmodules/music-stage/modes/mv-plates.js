@@ -580,7 +580,6 @@ void main() {
     col = mix(col, vec3(0.07, 0.07, 0.075) * (1.0 - dot(dd, dd) * 1.2) + fbm(px * 0.004 + uT * 0.02) * 0.02, uGrey);
     gl_FragColor = vec4(col, 1.0);
 }`, { uT: { value: 0 }, uWash: { value: 0 }, uWashCol: { value: new eng.T.Vector3() }, uLines: { value: 1 }, uWarp: { value: 0 }, uGrey: { value: 0 } });
-        const PALS = ['bone', 'pink', 'cyan'];
         return {
             render(f, out) {
                 const { W, H, t } = f;
@@ -602,8 +601,7 @@ void main() {
                 const b = lb.clear();
                 const poster = f.entry.variant === 1;
                 // 底层巨字：这句的重词，出血到画外，透明度很低，慢慢漂
-                if (line && words.length && !grey && !poster) ghostWord(a, line, f, W, H);
-                // 左对齐那版（原版 BACKWARDS 镜）：右下侧脸半身 + 一根根往上升的青色光丝，左边两排大字
+                                // 左对齐那版（原版 BACKWARDS 镜）：右下侧脸半身 + 一根根往上升的青色光丝，左边两排大字
                 if (poster) {
                     const R = rng(31 + f.entry.index);
                     for (let i = 0; i < 46; i += 1) {
@@ -653,43 +651,34 @@ void main() {
                         const nxt = f.next && f.next.text ? display(f.next.text, true).slice(0, 40) : '';
                         hud.label(a, nxt ? 'NOW FLYING  ·  NEXT  ' + nxt : 'NOW FLYING', x + 3, y0 - size * 0.95, { size: 11, colour: rgba('bone', 0.6) });
                         rs.forEach((r, i) => typeWords(a, r, t, x, y0 + i * size * 1.02, { size, fill: rgba(i ? 'cyan' : 'bone', 1), outline: i ? 'rgba(65,226,255,0.35)' : 'rgba(235,232,240,0.3)', upper }));
-                    } else if (curW) {
-                        const text = display(curW.core, upper);
-                        const isKey = words.indexOf(curW) === key || words.length === 1;
-                        const big = fit(a, text, 'display', 900, W * (poster ? 0.5 : 0.84), isKey ? 330 : 270, 60);
-                        const x = poster ? W * 0.08 : W / 2;
-                        const y = poster ? H * 0.66 : H * 0.6;
-                        const colKey = isKey ? 'pink' : PALS[(cur + f.entry.index) % 2 === 0 ? 0 : 2];
-                        glyphs(a, isKey ? b : null, text, curW, t, { x, y, big, align: poster ? 'left' : 'center', colour: colKey, family: 'display' });
-                        // 之前的词：堆在上面，小
-                        let yy = y - big * 0.95;
-                        if (!upper && cur > 0) {
-                            // 中文一字一词：前面唱过的字并成一行放在上面，不要一字一行竖着堆出画面
-                            const prevS = words.slice(Math.max(0, cur - 10), cur).map(w => w.core).join('');
-                            const sz = Math.max(28, Math.min(big * 0.3, 72));
-                            a.save();
-                            a.font = font('sans', sz, 800);
-                            a.textAlign = poster ? 'left' : 'center';
-                            a.globalAlpha = 0.75;
-                            a.fillStyle = rgba('bone', 1);
-                            a.fillText(fitStr(a, prevS, W * 0.7), x, yy);
-                            a.restore();
-                        }
-                        for (let i = cur - 1, n = 0; upper && i >= 0 && n < 4 && yy > H * 0.16; i -= 1, n += 1) {
-                            const s = display(words[i].core, upper);
-                            const sz = Math.max(28, big * (0.34 - n * 0.06));
-                            a.save();
-                            a.font = font('sans', sz, 800);
-                            a.textAlign = poster ? 'left' : 'center';
-                            a.globalAlpha = 0.75 - n * 0.16;
-                            a.fillStyle = rgba(i === key ? 'pink' : 'bone', 1);
-                            a.fillText(s, x, yy);
-                            a.restore();
-                            yy -= sz * 1.12;
-                        }
+                    } else {
+                        // 原版 STARLIGHT / LONELY ROADS 镜：左边一行等宽小字领起，下面两排粗大字（上排骨白、下排粉），没唱到的只剩描边
+                        const all = wordsOf(line);
+                        let k0 = upper ? Math.max(0, all.length - 3) : cjkTail(all);
+                        if (upper && all.length <= 4) k0 = 0;
+                        const pre = all.slice(0, k0).map(w => w.text).join(upper ? ' ' : '').trim();
+                        const big = all.slice(k0);
+                        a.font = font('display', 100, 900);
+                        const ws = big.map(w => a.measureText(display(w.text, upper)).width);
+                        const tot = ws.reduce((m, v) => m + v, 0);
+                        let acc = 0, cut = big.length;
+                        for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot * 0.45) { cut = i; break; } }
+                        const rs = [big.slice(0, cut), big.slice(cut)].filter(r => r.length);
+                        const size = rowsFit(a, rs, W * 0.6, H * 0.15, 'display', upper);
+                        const x = W * 0.07, y0 = H * 0.36 + size * 0.8;
+                        if (pre) hud.label(a, display(pre, true).slice(0, 48), x + 3, y0 - size * 0.98, { size: 13, colour: rgba('bone', 0.75) });
+                        rs.forEach((r, i) => typeWords(a, r, t, x, y0 + i * size * 1.04, { size, fill: rgba(i ? 'pink' : 'bone', 1), outline: i ? 'rgba(255,111,174,0.4)' : 'rgba(235,232,240,0.32)', upper }));
+                        // 右上一颗粉白星芒，跟着重拍亮一下
+                        const fx = W * 0.62, fy = H * 0.3, fr = H * (0.16 + 0.1 * impact + 0.02 * Math.sin(t * 2));
+                        const fg = b.createRadialGradient(fx, fy, 0, fx, fy, fr);
+                        fg.addColorStop(0, 'rgba(255,255,255,0.95)'); fg.addColorStop(0.18, rgba('pink', 0.55)); fg.addColorStop(1, rgba('pink', 0));
+                        b.fillStyle = fg; b.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
+                        b.save(); b.translate(fx, fy); b.rotate(0.12); b.fillStyle = 'rgba(255,236,246,0.8)';
+                        for (let q = 0; q < 4; q += 1) { b.rotate(Math.PI / 2); b.beginPath(); b.moveTo(0, -3); b.lineTo(fr * 1.3, 0); b.lineTo(0, 3); b.fill(); }
+                        b.restore();
                     }
                     // 底下整句字幕 + 进度（左对齐版两排已是整句，不再重复）
-                    const sub = poster ? '' : display(line.fullText, upper);
+                    const sub = '';
                     a.save();
                     a.font = font('mono', 18, 500);
                     a.textAlign = 'center';
@@ -700,7 +689,7 @@ void main() {
                     else if (tr) { a.font = font('sans', 18, 500); a.fillStyle = rgba('bone', 0.4); a.fillText(fitStr(a, tr, W * 0.7), W / 2, H * 0.8 + 28); }
                     a.restore();
                     const lp = clamp((t - line.startTime) / Math.max(0.3, line.endTime - line.startTime));
-                    if (!poster) {
+                    if (!poster && grey) {
                         hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.7, rgba('bone', 0.12));
                         hud.rule(a, W * 0.3, H * 0.8 - 30, W * 0.3 + W * 0.4 * lp, rgba('pink', 0.9), 2);
                     }
