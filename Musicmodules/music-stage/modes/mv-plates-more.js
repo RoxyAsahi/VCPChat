@@ -391,11 +391,12 @@ void main() {
         float warp = n2(p * vec2(0.4, 1.2)) * 2.0 + n2(p * vec2(1.5, 4.0)) * 0.5;
         float g = sin(p.y * 9.0 + warp * 5.0) * 0.5 + 0.5;
         float fine = n2(vec2(p.x * 0.6, p.y * 60.0 + warp * 8.0));
-        vec3 a = vec3(0.30, 0.075, 0.02), b = vec3(0.55, 0.17, 0.05);
+        // 原版桌面是偏红的橙木（经 gamma 后绿蓝会被抬，所以线性里压得很低）
+        vec3 a = vec3(0.24, 0.026, 0.004), b = vec3(0.46, 0.07, 0.014);
         vec3 col = mix(a, b, g * 0.7 + fine * 0.3);
         col *= 0.75 + 0.35 * n2(p * 0.3);
         float sheen = pow(max(0.0, 1.0 - abs(p.x * 0.12 - 0.15) - abs(p.y + 1.0) * 0.15), 4.0);
-        col += vec3(0.25, 0.1, 0.04) * sheen;
+        col += vec3(0.26, 0.06, 0.014) * sheen;
         col *= exp(-max(0.0, vD - 5.0) * 0.18);
         gl_FragColor = vec4(col, 1.0);
     }`
