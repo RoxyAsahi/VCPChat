@@ -195,11 +195,14 @@ void main() {
                     a.save();
                     a.globalAlpha = k;
                     // 字后面压一层往右淡出的暗底：圆环的条纹从字后面穿过时，没唱到的空心字也看得清
-                    a.save(); a.translate(W * 0.2, y + (rows[1].length ? size * 0.1 : -size * 0.35)); a.scale(W * 0.36, size * (rows[1].length ? 1.9 : 1.3));
-                    const sh = a.createRadialGradient(0, 0, 0, 0, 0, 1); sh.addColorStop(0, 'rgba(8,6,12,0.8)'); sh.addColorStop(0.6, 'rgba(8,6,12,0.6)'); sh.addColorStop(1, 'rgba(8,6,12,0)');
+                    a.save(); a.translate(W * 0.2, y + (rows[1].length ? size * 0.1 : -size * 0.35)); a.scale(W * 0.4, size * (rows[1].length ? 1.9 : 1.3));
+                    const sh = a.createRadialGradient(0, 0, 0, 0, 0, 1); sh.addColorStop(0, 'rgba(8,6,12,0.85)'); sh.addColorStop(0.72, 'rgba(8,6,12,0.72)'); sh.addColorStop(1, 'rgba(8,6,12,0)'); // 窄窗口里圆环会压到第二排后半句，暗底往外多撑一点
                     a.fillStyle = sh; a.beginPath(); a.arc(0, 0, 1, 0, Math.PI * 2); a.fill(); a.restore();
                     const nxt = f.next && f.next.text ? display(f.next.text, true).slice(0, 48) : '';
                     hud.label(a, nxt ? 'NEXT · ' + nxt : 'LINE ' + String(line.index + 1).padStart(3, '0'), x + 2, y - size - 14, { size: 11, colour: rgba('cyan', 0.85) });
+                    // 空心字里面先垫一层实心暗色：圆环亮条纹从字后穿过时，透进空心字里会把字搅花
+                    a.font = font('display', size, 900); a.fillStyle = 'rgba(10,8,14,0.82)';
+                    rows.forEach((r, i) => { if (r.length) a.fillText(r.map(w => display(w.text, upper)).join(''), x, y + i * size * 0.98); });
                     P.util.typeWords(a, rows[0], t, x, y, { size, fill: rgba('bone', 1), outline: rgba('bone', 0.4), upper });
                     if (rows[1].length) P.util.typeWords(a, rows[1], t, x, y + size * 0.98, { size, fill: rgba('pink', 1), outline: rgba('pink', 0.55), upper });
                     a.restore();
