@@ -838,6 +838,16 @@ void main() {
         const T = eng.T;
         const scene = new T.Scene();
         const camera = new T.PerspectiveCamera(34, 16 / 9, 0.1, 100);
+        const sky = new eng.Pass(`
+uniform float uT;
+void main() {
+    vec2 px = fragPx();
+    vec3 col = mix(vec3(0.006, 0.006, 0.014), vec3(0.02, 0.012, 0.02), vUv.y * -1.0 + 1.0);
+    vec2 c = floor(px / 3.0);
+    float h = hash12(c);
+    col += vec3(0.8, 0.85, 1.0) * step(0.9965, h) * (0.5 + 0.5 * sin(uT * 2.0 + h * 40.0));
+    gl_FragColor = vec4(col, 1.0);
+}`, { uT: { value: 0 } });
         // 桌面：橙褐木纹，近处亮远处暗
         const deskMat = new T.ShaderMaterial({
             uniforms: { uT: { value: 0 } },
@@ -936,9 +946,12 @@ void main() {
                 // 前 2.6 秒从上方飘落，之后静止，镜头慢慢推近
                 const fall = prog(lt, 0, 2.6, ease.outCubic);
                 const push = prog(lt, 2.6, dur, ease.inOutSine);
+                // 开头镜头先平视：上半是夜空，信纸从星空里飘下来；随后镜头低头看向桌面
+                const tilt = 1 - prog(lt, 0.5, 3.0, ease.inOutCubic);
+                if (tilt > 0) sky.set({ uT: t }).render(out);
                 camera.aspect = W / H; camera.updateProjectionMatrix();
-                camera.position.set(-0.6 + push * 0.5, 6.2 - push * 1.6, 5.2 - push * 1.4);
-                camera.lookAt(0.3, 0, 0.2);
+                camera.position.set(-0.6 + push * 0.5, 6.2 - push * 1.6 - tilt * 4.6, 5.2 - push * 1.4 + tilt * 3.0);
+                camera.lookAt(0.3, tilt * 2.6, 0.2 - tilt * 6);
                 paper.rotation.set(-Math.PI / 2 + (1 - fall) * 1.1, Math.sin(lt * 2.2) * (1 - fall) * 0.5, -0.35 + (1 - fall) * 0.9 + push * 0.2);
                 paper.position.set(0.6 + (1 - fall) * 1.5, 0.04 + (1 - fall) * 4.5, 0.2 - (1 - fall) * 2);
                 paperMat.uniforms.uCurl.value = 0.3 + (1 - fall) * 1.2 + Math.sin(t * 1.3) * 0.04;
