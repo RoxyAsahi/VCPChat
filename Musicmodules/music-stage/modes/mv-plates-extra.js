@@ -599,7 +599,7 @@ void main() {
                     a.font = font('mono', 12, 700); a.fillStyle = rgba(soar ? 'pink' : 'bone', 0.8);
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);
                     const text = big.map(w => display(w.text, upper)).join('');
-                    const size = fit(a, text, 'display', 900, W * 0.5, H * 0.13, 30);
+                    const size = fit(a, text, 'display', 900, Math.min(W * 0.5, W * 0.48 - H * (soar ? 0.17 : 0.12) - x), H * 0.13, 30); // 右边停在人物头发前
                     // 原版湖面的巨字是空心的（BRANCHES / SOAR 只有一圈描边），唱到的字也只是描边变亮、里面透一点
                     const col = soar ? 'pink' : '#5f7fb4';
                     P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba(col, soar ? 0.22 : 0.14), outline: rgba(col, soar ? 0.6 : 0.5), upper, pop: false });
