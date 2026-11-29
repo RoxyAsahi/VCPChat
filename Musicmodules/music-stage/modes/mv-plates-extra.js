@@ -422,6 +422,17 @@ void main() {
                         b.beginPath(); b.ellipse(cx, ry, rr, rr * 0.2, 0, 0, Math.PI); b.stroke();
                     }
                 }
+                // 站着这一句快结束时，脚下水面一圈青色光线贴着水面往两边炸开（紧接着闪白、飞起）
+                if (!soar) {
+                    const bk = prog(t, f.entry.end - 0.9, f.entry.end - 0.05, ease.outCubic);
+                    if (bk > 0) {
+                        b.lineWidth = 1.4; const RL = P.util.rng(19);
+                        for (let i = 0; i < 18; i += 1) { const an = (RL() - 0.5) * Math.PI * 0.5 + (i % 2 ? Math.PI : 0), L = W * (0.08 + RL() * 0.22) * bk, ox = Math.cos(an), oy = Math.sin(an) * 0.12;
+                            const g = b.createLinearGradient(cx, fy, cx + ox * L, fy + oy * L); g.addColorStop(0, rgba('cyan', 0.9 * (1 - bk * 0.4))); g.addColorStop(1, rgba('cyan', 0));
+                            b.strokeStyle = g; b.beginPath(); b.moveTo(cx + ox * L * 0.15, fy + oy * L * 0.15); b.lineTo(cx + ox * L, fy + oy * L); b.stroke(); }
+                        b.strokeStyle = rgba('cyan', 0.7 * (1 - bk)); b.beginPath(); b.ellipse(cx, fy, W * 0.2 * bk, H * 0.025 * bk, 0, 0, Math.PI * 2); b.stroke();
+                    }
+                }
                 // 左上：小字 + 空心巨字（唱到的字填上颜色）
                 if (line) {
                     const { upper, pre, big } = labelAndWord(line);
@@ -433,7 +444,7 @@ void main() {
                     const size = fit(a, text, 'display', 900, Math.min(W * 0.5, W * 0.48 - H * (soar ? 0.17 : 0.12) - x), H * 0.13, 30); // 右边停在人物头发前
                     // 原版湖面的巨字是空心的（BRANCHES / SOAR 只有一圈描边），唱到的字也只是描边变亮、里面透一点
                     const col = soar ? 'pink' : '#7090c6'; // 夜色里原来的灰蓝几乎看不见，提亮一档
-                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba(col, soar ? 0.22 : 0.14), outline: rgba(col, soar ? 0.6 : 0.62), upper, pop: false });
+                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: soar ? rgba('pink', 0.95) : rgba('bone', 0.96), outline: rgba(col, soar ? 0.6 : 0.62), upper, pop: false });
                     // 唱到的字再描一圈亮边（描边才是这一镜的字）
                     let sungTo = 0;
                     big.forEach((w) => { if (t >= w.start - 0.03) sungTo += E.graphemes(display(w.text, upper)).length; });
