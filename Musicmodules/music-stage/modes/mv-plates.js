@@ -743,7 +743,11 @@ void main() {
                         const size = rowsFit(a, rs, W * 0.84, H * 0.23, 'display', upper);
                         const gapK = upper ? 1.12 : 1.08;
                         const y0 = H * 0.44 - (rs.length - 1) * size * gapK * 0.5 + size * 0.36;
+                        // 唱完以后还要撑几秒：两排字慢慢往前推，不定格（原版 VOYAGE 填满就切，这里句尾长就靠推镜撑住）
+                        const push = 1 + 0.07 * prog(t, line.endTime, f.entry.end, ease.inOutSine);
+                        a.save(); a.translate(W / 2, H * 0.44); a.scale(push, push); a.translate(-W / 2, -H * 0.44);
                         rs.forEach((r, i) => typeWords(a, r, t, W / 2, y0 + i * size * gapK, { size, align: 'center', fill: rgba(i ? 'pink' : 'bone', 1), outline: i ? 'rgba(255,90,155,0.3)' : 'rgba(235,232,240,0.28)', upper }));
+                        a.restore();
                         // 一颗粉色小光点在左上慢慢游
                         const px = W * (0.28 + 0.04 * Math.sin(t * 0.4)), py = H * (0.2 + 0.03 * Math.cos(t * 0.5));
                         const g = b.createRadialGradient(px, py, 0, px, py, 18); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, rgba('pink', 0.9)); g.addColorStop(1, rgba('pink', 0));
