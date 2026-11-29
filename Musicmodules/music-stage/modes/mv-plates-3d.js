@@ -252,7 +252,8 @@ void main() {
             render(f, out) {
                 const { W, H, t, lt } = f;
                 const v = f.entry.variant;
-                const R = H * (0.25 + 0.03 * prog(lt, 0, 6, ease.inOutSine));
+                // 整镜慢慢推近：开头环在画面中间，结尾环几乎撑满画面（原版黑洞那段的推镜）
+                const R = H * (0.27 + 0.15 * prog(lt, 0, Math.max(4, f.entry.end - f.entry.start), ease.inOutSine));
                 const cx = W * 0.5, cy = H * 0.5;
                 const tilt = -0.12 + (v % 2) * 0.22 + Math.sin(t * 0.1) * 0.03;
                 pass.set({ uT: t, uC: [cx, cy], uR: R, uTilt: tilt, uPulse: f.audio.impact }).render(out);
