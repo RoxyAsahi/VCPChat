@@ -290,6 +290,8 @@
             } else {
                 const pool = CUTS[e.kind] || CUTS.verse;
                 e.cut = pool[(i + rot) % pool.length];
+                // 雪花是从画面中间一个小点长出来的，要干净的暗底硬切进来，不要漏光扫过
+                if (e.plate === 'snowflake' && e.cut === 'soft') e.cut = 'hard';
             }
         });
     };
