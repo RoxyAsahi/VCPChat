@@ -383,7 +383,7 @@ void main() {
         geo.setAttribute('position', new T.BufferAttribute(new Float32Array(verts), 3));
         const mat = new T.ShaderMaterial({
             transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-            uniforms: { uT: { value: 0 }, uA: { value: new T.Vector3(...linear('#7ec8ff')) }, uB: { value: new T.Vector3(...linear('#efe8dc')) }, uScroll: { value: 0 }, uPulse: { value: 0 } },
+            uniforms: { uT: { value: 0 }, uA: { value: new T.Vector3(...linear('#5cc4d6')) }, uB: { value: new T.Vector3(...linear('#efe8dc')) }, uScroll: { value: 0 }, uPulse: { value: 0 } },
             vertexShader: `
 uniform float uScroll; varying float vZ; varying float vRing;
 void main() {
@@ -397,7 +397,7 @@ uniform vec3 uA; uniform vec3 uB; uniform float uPulse; varying float vZ; varyin
 void main() {
     float fade = exp(-vZ * 0.05) * smoothstep(0.0, 1.5, vZ);
     float band = smoothstep(0.9, 1.0, vRing);
-    vec3 col = mix(uA * 0.55, uB, band * 0.8) * fade * (0.7 + band * (1.4 + uPulse * 2.0));
+    vec3 col = mix(uA * 0.4, uB, band * 0.7) * fade * (0.7 + band * (1.4 + uPulse * 2.0));
     gl_FragColor = vec4(col, 1.0);
 }`
         });
