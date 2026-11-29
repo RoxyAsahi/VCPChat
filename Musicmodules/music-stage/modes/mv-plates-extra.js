@@ -57,47 +57,49 @@ void main() { vec4 c = texture2D(tMap, vUv); gl_FragColor = vec4(c.rgb * uGain, 
             const g = card.g;
             g.setTransform(1, 0, 0, 1, 0, 0);
             g.clearRect(0, 0, CW, CH);
-            g.fillStyle = '#0b0e1c'; g.fillRect(6, 6, CW - 12, CH - 12);
-            // 插画：按卡片比例 cover，人物偏右
+            // 原版每格一种描边色（青/粉/黄轮换），底色是灰蓝石板，底部一条深色字带
+            const ACC = [[126, 226, 240], [236, 120, 168], [236, 206, 96]];
+            const ac = ACC[(line?.index ?? slot) % ACC.length];
+            const acc = (a) => `rgba(${ac[0]},${ac[1]},${ac[2]},${a})`;
+            const BAND = CH * 0.27;
+            g.fillStyle = '#2c3346'; g.fillRect(6, 6, CW - 12, CH - 12);
             if (art) {
                 const s = Math.max((CW - 12) / art.w, (CH - 12) / art.h * 0.95) * 0.82;
                 const w = art.w * s, h = art.h * s;
-                g.save(); g.beginPath(); g.rect(6, 6, CW - 12, CH - 12); g.clip();
-                const bgG = g.createLinearGradient(0, 0, 0, CH); bgG.addColorStop(0, '#141a33'); bgG.addColorStop(1, '#070812');
+                g.save(); g.beginPath(); g.rect(6, 6, CW - 12, CH - 12 - BAND); g.clip();
+                const bgG = g.createLinearGradient(0, 0, 0, CH); bgG.addColorStop(0, '#333b52'); bgG.addColorStop(1, '#262c3d');
                 g.fillStyle = bgG; g.fillRect(6, 6, CW - 12, CH - 12);
-                // 星点
+                // 星点 + 一条地平细线
                 const R = P.util.rng((line?.index ?? 0) * 13 + 5);
-                for (let i = 0; i < 40; i += 1) { g.fillStyle = `rgba(220,235,255,${0.2 + R() * 0.6})`; g.fillRect(R() * CW, R() * CH, 2, 2); }
-                g.drawImage(art.canvas, CW * 0.7 - w / 2, 6 - h * 0.02, w, h);
-                // 底部压暗，给字留位置
-                const sh = g.createLinearGradient(0, CH * 0.5, 0, CH); sh.addColorStop(0, 'rgba(5,6,14,0)'); sh.addColorStop(1, 'rgba(5,6,14,0.85)');
-                g.fillStyle = sh; g.fillRect(6, CH * 0.5, CW - 12, CH * 0.5);
+                for (let i = 0; i < 26; i += 1) { g.fillStyle = `rgba(235,240,255,${0.35 + R() * 0.5})`; g.fillRect(R() * CW, R() * CH * 0.6, 3, 3); }
+                g.strokeStyle = acc(0.55); g.lineWidth = 2; g.beginPath(); g.moveTo(CW * 0.1, CH * 0.62); g.lineTo(CW * 0.9, CH * 0.5); g.stroke();
+                g.drawImage(art.canvas, CW * 0.66 - w / 2, 6 - h * 0.02, w, h);
                 g.restore();
             }
-            // 边框：外青粗线 + 内细线
-            g.lineWidth = 6; g.strokeStyle = active ? 'rgba(126,240,255,1)' : 'rgba(126,240,255,0.55)'; g.strokeRect(6, 6, CW - 12, CH - 12);
-            g.lineWidth = 1.5; g.strokeStyle = 'rgba(126,240,255,0.5)'; g.strokeRect(20, 20, CW - 40, CH - 40);
+            // 底部字带
+            g.fillStyle = 'rgba(22,26,38,0.92)'; g.fillRect(6, CH - 6 - BAND, CW - 12, BAND);
+            // 边框：外圈细的本色线 + 内细线
+            g.lineWidth = 4; g.strokeStyle = acc(active ? 1 : 0.7); g.strokeRect(6, 6, CW - 12, CH - 12);
+            g.lineWidth = 1.2; g.strokeStyle = acc(0.35); g.strokeRect(18, 18, CW - 36, CH - 36);
             // 编号条
-            g.fillStyle = 'rgba(8,10,20,0.85)'; g.fillRect(28, 28, 300, 26);
-            g.font = font('mono', 15, 700); g.fillStyle = 'rgba(239,232,220,0.9)';
-            g.fillText(`L.${String((line?.index ?? 0) + 1).padStart(3, '0')}  //  ${String(expressionOf(line)).toUpperCase()} RESCUE`, 38, 47);
+            g.font = font('mono', 15, 700); g.fillStyle = 'rgba(239,232,220,0.85)';
+            g.fillText(`L.${String((line?.index ?? 0) + 1).padStart(3, '0')}  //  ${String(expressionOf(line)).toUpperCase()} RESCUE`, 34, 44);
             if (line) {
                 const upper = isLatin(line.fullText);
                 const words = wordsOf(line);
                 const text = words.map(w => display(w.text, upper)).join('');
-                const size = Math.min(84, fit(g, text, 'display', 900, CW * 0.56, 84, 24));
+                const size = Math.min(72, fit(g, text, 'display', 900, CW * 0.8, 72, 22));
                 g.font = font('display', size, 900);
-                let px = 44;
-                const y = CH - 46;
-                g.lineJoin = 'round';
+                const tw = g.measureText(text).width;
+                let px = Math.max(36, (CW - tw) / 2);
+                const y = CH - 6 - BAND / 2 + size * 0.36;
+                // 原版字幕：唱到的字填本色，没唱到的是灰字
                 words.forEach((w) => {
                     const sTxt = display(w.text, upper);
                     const ww = g.measureText(sTxt).width;
                     const on = active ? sung(w, t) : (line.endTime < t ? 1 : 0);
-                    g.lineWidth = 7; g.strokeStyle = 'rgba(5,6,14,0.9)'; g.strokeText(sTxt, px, y);
-                    // 原版字幕：唱到的字白芯 + 一圈青边，没唱到只剩青描边
-                    if (on > 0) { g.lineWidth = 4; g.strokeStyle = `rgba(65,226,255,${0.5 + on * 0.5})`; g.strokeText(sTxt, px, y); g.fillStyle = `rgba(246,244,250,${0.35 + on * 0.65})`; g.fillText(sTxt, px, y); }
-                    else { g.lineWidth = 2; g.strokeStyle = 'rgba(126,240,255,0.7)'; g.strokeText(sTxt, px, y); }
+                    g.fillStyle = on > 0 ? acc(0.55 + on * 0.45) : 'rgba(120,128,148,0.85)';
+                    g.fillText(sTxt, px, y);
                     px += ww;
                 });
             }
@@ -109,14 +111,14 @@ void main() {
     vec2 px = fragPx();
     vec3 col = vec3(0.006, 0.007, 0.014);
     vec2 sc = floor(px / 3.0);
-    col += vec3(0.6) * step(0.998, hash12(sc)) * 0.4;
+    col += vec3(0.6) * step(0.9993, hash12(sc)) * 0.3;
     gl_FragColor = vec4(col, 1.0);
 }`, {});
         // 塔的四根青色长线（穿过每格胶片的四个角）
         const wireGeo = new T.BufferGeometry();
         const wirePos = new Float32Array(4 * 2 * 3 + N * 8 * 3);
         wireGeo.setAttribute('position', new T.BufferAttribute(wirePos, 3));
-        const wireMat = new T.LineBasicMaterial({ color: new T.Color('#41e2ff'), transparent: true, opacity: 0.55, depthWrite: false });
+        const wireMat = new T.LineBasicMaterial({ color: new T.Color('#8fd8e8'), transparent: true, opacity: 0.4, depthWrite: false });
         const wires = new T.LineSegments(wireGeo, wireMat);
         scene.add(wires);
         [wireGeo, wireMat].forEach(eng.track);
