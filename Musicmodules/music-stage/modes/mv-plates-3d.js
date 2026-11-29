@@ -826,16 +826,18 @@ void main() {
                     const base = Math.round(H * 0.05);
                     a.save(); a.globalAlpha = k;
                     let s0 = 0.02; while (s0 < 0.5 && along(s0).x < W * 0.07) s0 += 0.005;
+                    // 原版那样：正在唱的词粉色放大，唱过的回到亮白，没唱的灰
                     words.forEach((w) => {
                         const on = sungNow(w, t);
-                        const size = base * (1 + on * 0.35);
+                        const hot = on * (1 - clamp((t - (w.end ?? w.start + 0.4)) / 0.35));
+                        const size = base * (1 + hot * 0.35);
                         a.font = font('serif', size, 700);
                         for (const gch of E.graphemes(w.text)) {
                             const cw = a.measureText(gch).width;
                             const p = along(s0);
                             const nx = -Math.sin(p.ang), ny = Math.cos(p.ang);
                             a.save(); a.translate(p.x + nx * H * 0.07, p.y + ny * H * 0.07); a.rotate(p.ang);
-                            a.fillStyle = on > 0 ? rgba('pink', 0.5 + 0.5 * on) : rgba('bone', 0.35);
+                            a.fillStyle = hot > 0.05 ? rgba('pink', 0.5 + 0.5 * hot) : rgba('bone', on > 0 ? 0.85 : 0.3);
                             a.fillText(gch, 0, 0); a.restore();
                             s0 += cw / Math.max(1, Math.hypot(pts[120][0] - pts[0][0], pts[120][1] - pts[0][1])) * 1.02;
                         }
