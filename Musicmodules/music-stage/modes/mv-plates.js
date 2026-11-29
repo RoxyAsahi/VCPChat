@@ -648,7 +648,7 @@ void main() {
     register('kinetic', (ctx) => {
         const { eng } = ctx;
         const bg = new eng.Pass(`
-uniform float uT; uniform float uWash; uniform vec3 uWashCol; uniform float uLines; uniform float uWarp; uniform float uGrey;
+uniform float uT; uniform float uWash; uniform vec3 uWashCol; uniform float uLines; uniform float uWarp; uniform float uGrey; uniform float uPink;
 void main() {
     vec2 px = fragPx();
     vec3 col = vec3(0.004, 0.004, 0.008);
@@ -677,8 +677,11 @@ void main() {
         gc += vec3(0.028, 0.027, 0.032) * step(0.8, hash12(ci + 1.9)) * smoothstep(sz, sz * 0.55, dd2);
     }
     col = mix(col, gc, uGrey);
+    // 粉底版（原版第二次 BON VOYAGE：灰底一闪后整屏翻成粉色）
+    vec3 pc = mix(vec3(0.7, 0.1, 0.22), vec3(0.5, 0.04, 0.13), clamp(vUv.y * 0.6 + dot(dd, dd) * 1.4, 0.0, 1.0)) + fbm(px * 0.003 + uT * 0.02) * 0.03;
+    col = mix(col, pc, uPink);
     gl_FragColor = vec4(col, 1.0);
-}`, { uT: { value: 0 }, uWash: { value: 0 }, uWashCol: { value: new eng.T.Vector3() }, uLines: { value: 1 }, uWarp: { value: 0 }, uGrey: { value: 0 } });
+}`, { uT: { value: 0 }, uWash: { value: 0 }, uWashCol: { value: new eng.T.Vector3() }, uLines: { value: 1 }, uWarp: { value: 0 }, uGrey: { value: 0 }, uPink: { value: 0 } });
         return {
             render(f, out) {
                 const { W, H, t } = f;
@@ -700,7 +703,9 @@ void main() {
                 const grey = vEff === 2 ? 1 : 0;
                 // 灰底只是句头一闪（原版 BO 那一下灰白不到一秒，随后退回暗底、下排 VOYAGE 在暗底上填粉）
                 const g0 = line ? line.startTime : f.entry.start, greyK = grey ? 1 - prog(t, g0 + 0.7, g0 + 1.3, ease.inOutSine) : 0;
-                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey) * (vEff === 1 ? 0.15 : 1), uGrey: greyK }).render(out);
+                // 整镜一开始就是灰底版（不是长镜末句临时换的）：灰一闪之后翻成粉底，上排深莓色、下排白字
+                const pink = grey && f.entry.variant === 2, pinkK = pink ? prog(t, f.entry.start + 0.3, f.entry.start + 0.6, ease.outCubic) : 0;
+                bg.set({ uT: t, uWash: wash + impact * 0.05, uWashCol: linear('#ff5a9b'), uLines: 1 - grey, uWarp: (0.55 + impact * 0.8) * (1 - grey) * (vEff === 1 ? 0.15 : 1), uGrey: greyK, uPink: pinkK }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
@@ -746,7 +751,7 @@ void main() {
                         // 唱完以后还要撑几秒：两排字慢慢往前推，不定格（原版 VOYAGE 填满就切，这里句尾长就靠推镜撑住）
                         const push = 1 + 0.07 * prog(t, line.endTime, f.entry.end, ease.inOutSine);
                         a.save(); a.translate(W / 2, H * 0.44); a.scale(push, push); a.translate(-W / 2, -H * 0.44);
-                        rs.forEach((r, i) => typeWords(a, r, t, W / 2, y0 + i * size * gapK, { size, align: 'center', fill: rgba(i ? 'pink' : 'bone', 1), outline: i ? 'rgba(255,90,155,0.3)' : 'rgba(235,232,240,0.28)', upper }));
+                        rs.forEach((r, i) => typeWords(a, r, t, W / 2, y0 + i * size * gapK, pink && pinkK > 0.5 ? { size, align: 'center', fill: i ? 'rgba(255,250,252,1)' : 'rgba(78,22,40,1)', outline: i ? 'rgba(255,250,252,0.5)' : 'rgba(78,22,40,0.32)', upper } : { size, align: 'center', fill: rgba(i ? 'pink' : 'bone', 1), outline: i ? 'rgba(255,90,155,0.3)' : 'rgba(235,232,240,0.28)', upper }));
                         a.restore();
                         // 一颗粉色小光点在左上慢慢游
                         const px = W * (0.28 + 0.04 * Math.sin(t * 0.4)), py = H * (0.2 + 0.03 * Math.cos(t * 0.5));
