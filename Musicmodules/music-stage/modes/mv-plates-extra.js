@@ -102,18 +102,13 @@ void main() {
                 if (hp && collapse < 0.5) { const g = b.createRadialGradient(hp[0], hp[1], 0, hp[0], hp[1], 16); g.addColorStop(0, 'rgba(235,255,255,0.95)'); g.addColorStop(1, rgba('cyan', 0)); b.fillStyle = g; b.fillRect(hp[0] - 16, hp[1] - 16, 32, 32); }
                 b.lineWidth = 2.5 + collapse * 6; b.strokeStyle = collapse > 0.5 ? `rgba(255,240,250,${0.6 + collapse * 0.4})` : rgba('cyan', 0.95);
                 b.beginPath(); pts.forEach(([x, y], i) => (i ? b.lineTo(x, y) : b.moveTo(x, y))); b.stroke();
-                // 粉色李萨如环：三圈斜着交叉的椭圆，慢慢转，重拍时撑开一点（原版那种绕在波形上的环）
-                const lw = (x1 - x0) * 0.12 * (1 - collapse) * (1 + f.audio.impact * 0.15), lh = amp * 0.32 * (1 - collapse);
-                b.strokeStyle = rgba('pink', 0.85); b.lineWidth = 1.8;
+                // 绯红李萨如曲线：x、y 按 3:2 振荡，相位慢慢漂，形状在竖 8 字、交叉椭圆和 X 之间来回变（原版绕在波形上的那团）
+                const lw = (x1 - x0) * 0.1 * (1 - collapse) * (1 + f.audio.impact * 0.15), lh = amp * 0.5 * (1 - collapse), ph = t * 0.55;
+                b.strokeStyle = 'rgba(232,58,104,0.9)'; b.lineWidth = 1.8;
                 b.beginPath();
-                for (let k = 0; k < 3; k += 1) {
-                    const ang = (k - 1) * 0.42 + Math.sin(t * 0.3 + k * 2.1) * 0.25, ca = Math.cos(ang), sa = Math.sin(ang);
-                    const sx = 1 - k * 0.12, oy = (k - 1) * lh * 0.18;
-                    for (let i = 0; i <= 120; i += 1) {
-                        const u = i / 120 * Math.PI * 2, ex = Math.cos(u) * lw * sx, ey = Math.sin(u) * lh;
-                        const px = W / 2 + ex * ca - ey * sa, py = cy + oy + ex * sa + ey * ca;
-                        if (i) b.lineTo(px, py); else b.moveTo(px, py);
-                    }
+                for (let i = 0; i <= 360; i += 1) {
+                    const u = i / 360 * Math.PI * 2, px = W / 2 + Math.sin(3 * u + ph) * lw, py = cy + Math.sin(2 * u) * lh;
+                    if (i) b.lineTo(px, py); else b.moveTo(px, py);
                 }
                 b.stroke();
                 // 框内细网格 + 框顶的一排小字
