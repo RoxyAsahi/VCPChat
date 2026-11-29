@@ -589,6 +589,28 @@ void main() {
 
     /* ───────────── 雪落鼻尖 snowtouch（侧脸仰头，一片雪花停在鼻尖；左上两行小字，关键词粉色） ───────────── */
 
+    // 线稿手 → 实心剪影：四分之一分辨率上做一次形态学闭运算（先胀后缩，把指缝以外的开口合上），再把围住的洞灌满
+    const handFill = (src) => {
+        const w = Math.max(2, Math.round(src.width / 4)), h = Math.max(2, Math.round(src.height / 4)), n = w * h, R = 6;
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(src, 0, 0, w, h);
+        const d = g.getImageData(0, 0, w, h), px = d.data;
+        let m = new Uint8Array(n);
+        for (let i = 0; i < n; i += 1) m[i] = px[i * 4 + 3] > 90 ? 1 : 0;
+        const pass = (src2, grow, horiz) => { const o = new Uint8Array(n); for (let y = 0; y < h; y += 1) for (let x = 0; x < w; x += 1) { let v = grow ? 0 : 1; for (let k = -R; k <= R; k += 1) { const xx = horiz ? x + k : x, yy = horiz ? y : y + k; const s2 = xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : src2[yy * w + xx]; if (grow ? s2 : !s2) { v = grow ? 1 : 0; break; } } o[y * w + x] = v; } return o; };
+        m = pass(pass(pass(pass(m, true, true), true, false), false, true), false, false);
+        const out = new Uint8Array(n), q = new Int32Array(n); let qh = 0, qt = 0;
+        const push = (i) => { if (!m[i] && !out[i]) { out[i] = 1; q[qt++] = i; } };
+        for (let x = 0; x < w; x += 1) { push(x); push((h - 1) * w + x); }
+        for (let y = 0; y < h; y += 1) { push(y * w); push(y * w + w - 1); }
+        while (qh < qt) { const i = q[qh++], x = i % w; if (x > 0) push(i - 1); if (x < w - 1) push(i + 1); if (i >= w) push(i - w); if (i < n - w) push(i + w); }
+        let inside = 0;
+        for (let i = 0; i < n; i += 1) { const on = !out[i]; inside += on; px[i * 4] = 255; px[i * 4 + 1] = 246; px[i * 4 + 2] = 250; px[i * 4 + 3] = on ? 255 : 0; }
+        if (inside > n * 0.6 || inside < n * 0.03) return null; // 灌漏了或者没灌进去：宁可不填
+        g.putImageData(d, 0, 0);
+        return c;
+    };
+
     P.register('snowtouch', (ctx) => {
         let handSprite = null;
         const { eng } = ctx;
@@ -682,6 +704,14 @@ void main() {
                                     return c;
                                 };
                                 handSprite = { key, im, line: mk('brightness(0) invert(1)', true, true), soft: mk('brightness(0) invert(1) blur(2px)', false, false) };
+                                handSprite.fill = handFill(handSprite.line);
+                            }
+                            // 手心整块慢慢亮成白（原版那只手是被光填满的，不只是线稿）
+                            const lit = prog(lt, 0.3, 1.6, ease.inOutSine);
+                            if (handSprite.fill && lit > 0) {
+                                a.save(); a.globalAlpha = al * lit * 0.78; a.filter = 'blur(3.5px)'; a.drawImage(handSprite.fill, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); a.filter = 'none';
+                                a.globalAlpha = al * lit * 0.45; a.drawImage(im, cx0, cy0, cw * cut, ch, hx, hy, sw, hh); a.restore(); // 手里的指节线淡淡留着
+                                b.save(); b.globalAlpha = al * lit * 0.35; b.filter = 'blur(10px)'; b.drawImage(handSprite.fill, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); b.restore();
                             }
                             a.save(); a.globalAlpha = al; a.drawImage(handSprite.line, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); a.restore();
                             b.save(); b.globalAlpha = al * 0.8; b.drawImage(handSprite.soft, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); b.restore();
