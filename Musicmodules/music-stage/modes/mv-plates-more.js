@@ -194,18 +194,32 @@ void main() {
             a.fillStyle = `rgba(224,69,122,${0.5 * k})`; a.beginPath(); a.arc(0, 0, r * 0.08, 0, Math.PI * 2); a.fill();
             a.restore();
         };
-        const sprout = (a, x, y, h, k) => {
+        // 落点长出的芽：茎先往上长，两片叶子张开，顶上一朵五瓣粉花开出来
+        const sprout = (a, x, y, h, k, bloom) => {
             if (k <= 0) return;
-            a.save(); a.strokeStyle = 'rgba(60,70,60,0.85)'; a.lineWidth = 1.6; a.lineCap = 'round';
-            const top = y - h * k;
-            a.beginPath(); a.moveTo(x, y); a.quadraticCurveTo(x - 4, (y + top) / 2, x, top); a.stroke();
-            a.fillStyle = 'rgba(224,69,122,0.75)';
-            const lk = clamp((k - 0.4) / 0.6);
-            a.beginPath(); a.ellipse(x - 10 * lk, top + 6, 11 * lk, 4 * lk, -0.5, 0, Math.PI * 2); a.fill();
-            a.fillStyle = 'rgba(90,140,110,0.75)';
-            a.beginPath(); a.ellipse(x + 10 * lk, top + 10, 10 * lk, 3.6 * lk, 0.5, 0, Math.PI * 2); a.fill();
-            const g = a.createRadialGradient(x, y, 0, x, y, 30); g.addColorStop(0, 'rgba(126,200,255,0.25)'); g.addColorStop(1, 'rgba(126,200,255,0)');
-            a.fillStyle = g; a.beginPath(); a.arc(x, y, 30, 0, Math.PI * 2); a.fill();
+            a.save(); a.strokeStyle = 'rgba(60,92,70,0.9)'; a.lineWidth = 1.8; a.lineCap = 'round';
+            const top = y - h * k, sw = Math.sin(k * 3) * 3;
+            a.beginPath(); a.moveTo(x, y); a.quadraticCurveTo(x - 6 + sw, (y + top) / 2, x + sw * 0.5, top); a.stroke();
+            const lk = clamp((k - 0.35) / 0.5), my = y - h * k * 0.45;
+            a.fillStyle = 'rgba(90,150,110,0.85)';
+            a.beginPath(); a.ellipse(x - 9 * lk, my, 10 * lk, 3.6 * lk, -0.55, 0, Math.PI * 2); a.fill();
+            a.beginPath(); a.ellipse(x + 8 * lk, my - h * 0.12, 9 * lk, 3.2 * lk, 0.5, 0, Math.PI * 2); a.fill();
+            if (bloom > 0) {
+                const fx = x + sw * 0.5, r = h * 0.2 * ease.outBack(bloom);
+                const g = a.createRadialGradient(fx, top, 0, fx, top, r * 4); g.addColorStop(0, `rgba(255,170,150,${0.3 * bloom})`); g.addColorStop(1, 'rgba(255,170,150,0)');
+                a.fillStyle = g; a.beginPath(); a.arc(fx, top, r * 4, 0, Math.PI * 2); a.fill();
+                a.translate(fx, top); a.rotate(bloom * 0.6);
+                for (let i = 0; i < 5; i += 1) { a.rotate(Math.PI * 0.4); a.fillStyle = 'rgba(232,92,138,0.88)'; a.beginPath(); a.ellipse(0, -r * 0.62, r * 0.42, r * 0.62, 0, 0, Math.PI * 2); a.fill(); }
+                a.fillStyle = 'rgba(255,214,120,0.95)'; a.beginPath(); a.arc(0, 0, r * 0.26, 0, Math.PI * 2); a.fill();
+            } else { a.fillStyle = 'rgba(232,92,138,0.85)'; a.beginPath(); a.ellipse(x + sw * 0.5, top - 2, 2.6 * lk, 4 * lk, 0, 0, Math.PI * 2); a.fill(); }
+            a.restore();
+        };
+        // 水滴：上尖下圆，s 往下拉长（下落时）
+        const drop = (a, x, y, r, s, al) => {
+            a.save(); a.translate(x, y); a.scale(1 / Math.sqrt(s), s);
+            const g = a.createRadialGradient(-r * 0.3, -r * 0.1, 0, 0, 0, r * 1.2); g.addColorStop(0, `rgba(235,248,255,${al})`); g.addColorStop(0.5, `rgba(130,190,240,${0.85 * al})`); g.addColorStop(1, `rgba(70,130,200,${0.9 * al})`);
+            a.fillStyle = g; a.beginPath(); a.moveTo(0, -r * 1.9); a.quadraticCurveTo(r * 1.05, -r * 0.4, r, r * 0.15); a.arc(0, r * 0.15, r, 0, Math.PI); a.quadraticCurveTo(-r * 1.05, -r * 0.4, 0, -r * 1.9); a.fill();
+            a.fillStyle = `rgba(255,255,255,${0.8 * al})`; a.beginPath(); a.ellipse(-r * 0.35, -r * 0.05, r * 0.18, r * 0.3, -0.3, 0, Math.PI * 2); a.fill();
             a.restore();
         };
         return {
@@ -216,6 +230,9 @@ void main() {
                 bg.set({}).render(out);
                 const [la] = eng.layers;
                 const a = la.clear();
+                // 花开时纸面慢慢变暖
+                const warm = prog(p, 0.78, 1, ease.inOutSine);
+                if (warm > 0) { a.fillStyle = `rgba(255,178,128,${0.1 * warm})`; a.fillRect(0, 0, W, H); }
                 // 打孔
                 for (const y of [0.3, 0.55, 0.8]) { a.fillStyle = 'rgba(20,18,24,0.85)'; a.beginPath(); a.arc(W * 0.035, H * y, 7, 0, Math.PI * 2); a.fill(); }
                 // 页眉
@@ -232,26 +249,27 @@ void main() {
                 a.shadowColor = 'rgba(0,0,0,0.12)'; a.shadowBlur = 10; a.shadowOffsetY = 3;
                 a.fillStyle = '#fbfaf7'; a.fillRect(-cw / 2, -ch / 2, cw, ch); a.shadowColor = 'transparent';
                 a.font = font('mono', 7, 700); a.fillStyle = FAINT; a.fillText('SPECIMEN 001  ·  SNOW CRYSTAL SKETCH (6x)', -cw / 2 + 8, -ch / 2 + 14);
-                const melt = prog(p, 0.55, 0.9), fr = Math.min(cw, ch) * 0.3;
-                snowflake(a, 0, 4, fr * (1 - melt * 0.7), 1 - melt * 0.85, prog(lt, 0.3, 2.6, ease.inOutSine));
-                // 化的时候从雪花往下淌几道水痕，水珠顺着纸往下滑
-                if (melt > 0) {
-                    const rr = fr * (1 - melt * 0.7);
-                    for (let i = 0; i < 3; i += 1) {
-                        const dx = [-0.45, 0.12, 0.6][i] * rr, sp = [1.5, 2.2, 1.2][i], q = clamp(melt * sp - i * 0.15);
-                        if (q <= 0) continue;
-                        const y1 = 4 + rr * [0.55, 0.85, 0.4][i], y2 = y1 + (ch / 2 - y1 - 12) * ease.inOutSine(q) * [1, 0.7, 0.85][i];
-                        const g = a.createLinearGradient(0, y1, 0, y2); g.addColorStop(0, 'rgba(110,160,210,0)'); g.addColorStop(1, 'rgba(110,160,210,0.3)');
-                        a.strokeStyle = g; a.lineWidth = 2;
-                        a.beginPath(); a.moveTo(dx, y1); a.quadraticCurveTo(dx + 3, (y1 + y2) / 2, dx + Math.sin(i * 2.1) * 2, y2); a.stroke();
-                        a.fillStyle = 'rgba(120,175,225,0.6)'; a.beginPath(); a.ellipse(dx + Math.sin(i * 2.1) * 2, y2 + 1, 2.4, 3.2, 0, 0, Math.PI * 2); a.fill();
-                    }
-                }
+                // 雪花速写先缩成一颗水滴（0.5..0.66），水滴从卡片里掉出去（0.66..0.74），落点溅开、长芽、开花
+                const melt = prog(p, 0.5, 0.66, ease.inOutSine), fr = Math.min(cw, ch) * 0.3, dr = Math.min(cw, ch) * 0.045;
+                if (melt < 1) snowflake(a, 0, 4, fr * (1 - melt), 1 - melt * 0.6, prog(lt, 0.3, 2.6, ease.inOutSine));
+                const fall = prog(p, 0.66, 0.74, ease.inQuad);
+                if (melt > 0.3 && fall <= 0) drop(a, 0, 4 - dr * 0.4, dr * prog(melt, 0.3, 1, ease.outBack), 1, 1);
+                if (melt > 0.6 && fall < 1) { a.fillStyle = `rgba(110,160,210,${0.18 * (1 - fall)})`; a.beginPath(); a.ellipse(0, 4 + dr * 1.3, dr * 1.8, dr * 0.5, 0, 0, Math.PI * 2); a.fill(); }
                 a.fillStyle = 'rgba(236,222,190,0.75)';
                 a.save(); a.translate(-cw / 2 + 6, -ch / 2 - 2); a.rotate(-0.6); a.fillRect(-22, -7, 44, 14); a.restore();
                 a.save(); a.translate(cw / 2 - 6, ch / 2 + 2); a.rotate(-0.6); a.fillRect(-22, -7, 44, 14); a.restore();
                 a.restore();
-                sprout(a, cx + cw * 0.38, cy + ch * 0.72, H * 0.09, prog(p, 0.7, 1, ease.outCubic));
+                {
+                    const lx = cx + cw * 0.08, ly = cy + ch * 0.82, y0 = cy + 4 - dr * 0.4;
+                    if (fall > 0 && fall < 1) drop(a, lx * fall + cx * (1 - fall), y0 + (ly - y0) * fall, dr, 1 + fall * 0.6, 1);
+                    const sp = prog(p, 0.74, 0.8);
+                    if (sp > 0 && sp < 1) { // 溅开：一圈水环往外扩，几粒水珠弹起
+                        a.strokeStyle = `rgba(110,170,230,${0.6 * (1 - sp)})`; a.lineWidth = 1.5; a.beginPath(); a.ellipse(lx, ly, dr * (1 + sp * 5), dr * (0.3 + sp * 1.4), 0, 0, Math.PI * 2); a.stroke();
+                        for (let i = 0; i < 5; i += 1) { const an = -Math.PI * (0.15 + i * 0.175), d = dr * 4 * sp; a.fillStyle = `rgba(130,185,235,${0.8 * (1 - sp)})`; a.beginPath(); a.arc(lx + Math.cos(an) * d, ly + Math.sin(an) * d * 0.9 + sp * sp * dr * 4, 1.6, 0, Math.PI * 2); a.fill(); }
+                    }
+                    if (p > 0.74) { a.fillStyle = 'rgba(110,160,210,0.16)'; a.beginPath(); a.ellipse(lx, ly + 2, dr * 3, dr * 0.8, 0, 0, Math.PI * 2); a.fill(); }
+                    sprout(a, lx, ly, H * 0.13, prog(p, 0.77, 0.92, ease.outCubic), prog(p, 0.88, 0.98));
+                }
                 // 手写句子：这一镜已经唱过的句子一行行写下来
                 const shot = f.shot || [];
                 const x0 = W * 0.13;
