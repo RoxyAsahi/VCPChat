@@ -398,7 +398,7 @@ void main() {
                 // 字号随画面高度走（原版片尾的 Bon voyage / 曲名都比较大，不是一行小注）
                 const u = H / 720;
                 a.save(); a.globalAlpha = k2;
-                hud.label(a, '◆ 03  NOVA  ·  FINAL CONTACT', W * 0.445, H * 0.52, { size: 8, colour: rgba('cyan', 0.75) });
+                hud.label(a, '◆ 03  NOVA  ·  FINAL CONTACT', tx + 2, ty - 46 * u, { size: 8, colour: rgba('cyan', 0.75) }); // 放在字块正上方，别压在头发上
                 a.font = font('serif', Math.round(34 * u), 400, 'italic'); a.fillStyle = rgba('gold', 1);
                 // Bon voyage 像手写一样从左往右写出来，笔尖一颗金点
                 const bw = a.measureText('Bon voyage.').width, hw = prog(lt, 1.2, 2.8, ease.inOutSine);
@@ -487,11 +487,15 @@ void main() {
             const paper = new T.Mesh(new T.PlaneGeometry(3, 4.2, 24, 24), paperMat);
             scene.add(paper);
             // 纸下的影子
-            const shadowMat = new T.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
-            const shadow = new T.Mesh(new T.PlaneGeometry(3.3, 4.5), shadowMat);
+            // 软边：画一张中间实、四周糊开的黑块当贴图，不然是一块硬边深色方块，像纸底下垫了个盒子
+            const sCan = document.createElement('canvas'); sCan.width = 128; sCan.height = 168;
+            { const g = sCan.getContext('2d'); g.filter = 'blur(10px)'; g.fillStyle = '#000'; g.fillRect(22, 22, 84, 124); }
+            const sTex = new T.CanvasTexture(sCan);
+            const shadowMat = new T.MeshBasicMaterial({ map: sTex, transparent: true, opacity: 0.35, depthWrite: false });
+            const shadow = new T.Mesh(new T.PlaneGeometry(3.3 * 1.5, 4.5 * 1.36), shadowMat);
             shadow.rotation.x = -Math.PI / 2; shadow.position.y = 0.005;
             scene.add(shadow);
-            [desk.geometry, deskMat, paper.geometry, paperMat, tex, shadow.geometry, shadowMat].forEach(eng.track);
+            [desk.geometry, deskMat, paper.geometry, paperMat, tex, shadow.geometry, shadowMat, sTex].forEach(eng.track);
             const R = P.util.rng(31);
             const PETALS = Array.from({ length: 26 }, () => ({ x: R(), y: R(), s: 2 + R() * 4, v: 0.02 + R() * 0.05, ph: R() * 6 }));
             let drawn = '', written = '';
@@ -596,7 +600,7 @@ void main() {
                     paperMat.uniforms.uCurl.value = 0.3 + (1 - fall) * 1.2 + Math.sin(t * 1.3) * 0.04;
                     shadow.position.set(paper.position.x + 0.12, 0.004, paper.position.z + 0.12);
                     shadow.rotation.z = paper.rotation.z;
-                    shadowMat.opacity = 0.35 * fall;
+                    shadowMat.opacity = 0.55 * fall;
                     deskMat.uniforms.uT.value = t;
                     eng.render3d(scene, camera, out);
                     const [la, lb] = eng.layers;
