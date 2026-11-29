@@ -498,8 +498,8 @@ void main() {
             const tex = new T.CanvasTexture(canvas); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4;
             const paperMat = new T.ShaderMaterial({
                 transparent: true, side: T.DoubleSide,
-                uniforms: { uMap: { value: tex }, uCurl: { value: 0 }, uLight: { value: 1 } },
-                vertexShader: 'uniform float uCurl; varying vec2 vUv; varying float vS; void main() { vUv = uv; vec3 p = position; float c = uCurl * (pow(abs(p.x) / 1.5, 2.0) * 0.35 + (sin(p.y * 1.3) + 1.0) * 0.06); p.z += c; vS = c; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+                uniforms: { uMap: { value: tex }, uCurl: { value: 0 }, uLight: { value: 1 }, uWave: { value: 0 }, uT: { value: 0 } },
+                vertexShader: 'uniform float uCurl; uniform float uWave; uniform float uT; varying vec2 vUv; varying float vS; void main() { vUv = uv; vec3 p = position; float c = uCurl * (pow(abs(p.x) / 1.5, 2.0) * 0.35 + (sin(p.y * 1.3) + 1.0) * 0.06) + uWave * (sin(p.y * 2.1 - uT * 5.0) * 0.2 + sin(p.x * 1.7 + uT * 3.3) * 0.12); p.z += c; vS = c; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
                 fragmentShader: 'uniform sampler2D uMap; uniform float uLight; varying vec2 vUv; varying float vS; void main() { vec4 c = texture2D(uMap, vUv); c.rgb *= uLight * (0.92 + vS * 0.4); gl_FragColor = c; }'
             });
             const paper = new T.Mesh(new T.PlaneGeometry(3, 4.2, 24, 24), paperMat);
@@ -602,20 +602,22 @@ void main() {
                     const chibi = ctx.chibi?.('happy');
                     paint(String(title).slice(0, 14), big, chibi?.ready ? chibi.img : null);
                     const notes = (f.lines || []).filter(l => l.startTime < f.entry.start && (l.fullText || '').trim()).slice(-5).map(l => l.fullText.trim());
-                    write(notes, Math.floor(Math.max(0, lt - 2.4) * 9), Boolean(ctx.art?.letterPaper?.ready));
-                    // 前 2.6 秒从上方飘落，之后静止，镜头慢慢推近
-                    const fall = prog(lt, 0, 2.6, ease.outCubic);
-                    const push = prog(lt, 2.6, dur, ease.inOutSine);
+                    write(notes, Math.floor(Math.max(0, lt - Math.min(4.2, dur * 0.45)) * 9), Boolean(ctx.art?.letterPaper?.ready));
+                    // 前 4.2 秒像落叶一样左右荡着、翻着、纸面起伏着飘下来，落到桌上后静止，镜头慢慢推近
+                    const FALL = Math.min(4.2, dur * 0.45), fall = prog(lt, 0, FALL, ease.inOutSine), air = 1 - fall;
+                    const push = prog(lt, FALL, dur, ease.inOutSine), sw = Math.sin(lt * 2.3), sw2 = Math.sin(lt * 2.3 + 0.9);
                     // 开头镜头先平视：上半是夜空，信纸从星空里飘下来；随后镜头低头看向桌面
-                    const tilt = 1 - prog(lt, 0.5, 3.0, ease.inOutCubic);
+                    const tilt = 1 - prog(lt, 0.5, FALL - 0.3, ease.inOutCubic);
                     if (tilt > 0) sky.set({ uT: t }).render(out);
                     camera.aspect = W / H; camera.updateProjectionMatrix();
                     // 落定后镜头看向信纸偏下方，整张纸（底下的小猫和火漆章）停在播放条上方
                     camera.position.set(-0.6 + push * 0.5, 6.6 - push * 0.7 - tilt * 5.0, 5.6 - push * 0.6 + tilt * 2.6);
                     camera.lookAt(0.3, tilt * 2.6, 0.62 - tilt * 6.42);
-                    paper.rotation.set(-Math.PI / 2 + (1 - fall) * 1.1, Math.sin(lt * 2.2) * (1 - fall) * 0.5, -0.35 + (1 - fall) * 0.9 + push * 0.2);
-                    paper.position.set(0.6 + (1 - fall) * 1.5, 0.04 + (1 - fall) * 4.5, 0.2 - (1 - fall) * 2);
-                    paperMat.uniforms.uCurl.value = 0.3 + (1 - fall) * 1.2 + Math.sin(t * 1.3) * 0.04;
+                    paper.rotation.set(-Math.PI / 2 + air * (1.1 + sw2 * 0.55), sw * air * 0.85, -0.35 + air * (0.9 + sw2 * 0.4) + push * 0.2);
+                    paper.position.set(0.6 + air * (1.5 + sw * 1.1), 0.04 + air * 4.5 - Math.abs(sw2) * air * 0.35, 0.2 - air * 2);
+                    paperMat.uniforms.uCurl.value = 0.3 + air * 1.2 + Math.sin(t * 1.3) * 0.04;
+                    paperMat.uniforms.uWave.value = air * 1.1 + clamp(1 - Math.abs(lt - FALL) / 0.35) * 0.15; // 落地那一下纸面再轻轻弹一下
+                    paperMat.uniforms.uT.value = t;
                     shadow.position.set(paper.position.x + 0.12, 0.004, paper.position.z + 0.12);
                     shadow.rotation.z = paper.rotation.z;
                     shadowMat.opacity = 0.55 * fall;
