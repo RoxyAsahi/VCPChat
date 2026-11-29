@@ -420,6 +420,10 @@ void main() {
                     // 按原图比例缩放（只等比缩小，绝不单独压宽度，否则宽屏下人物会被横向压扁）
                     const sc = Math.min(H * (0.74 + 0.03 * prog(lt, 0, 14, ease.inOutSine)) / art.h, W * 0.56 / art.w), h = art.h * sc, w = art.w * sc;
                     const x = W * 0.25 - w / 2, y = H * 0.97 - h + (1 - kIn) * 24;
+                    // 胸前一团暖光（原版片尾人物身后是橙粉色的暖光，不是纯黑）
+                    const gx = x + w * 0.72, gy = y + h * 0.58, gr = h * 0.75, wg = b.createRadialGradient(gx, gy, 0, gx, gy, gr);
+                    wg.addColorStop(0, `rgba(255,176,128,${0.3 * kIn})`); wg.addColorStop(0.45, `rgba(240,120,150,${0.12 * kIn})`); wg.addColorStop(1, 'rgba(240,120,150,0)');
+                    b.fillStyle = wg; b.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
                     P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.95, tint: '#ffe0ee', alpha: kIn });
                     headX = x + w * 0.66; headY = y + H * 0.01;
                 }
@@ -447,8 +451,15 @@ void main() {
                 a.font = font('sans', Math.round(32 * u), 600); a.fillStyle = rgba('bone', 0.95);
                 if (!upper && 'letterSpacing' in a) a.letterSpacing = `${Math.round(8 * u)}px`;
                 // 曲名一个字一个字打出来
-                const tg = E.graphemes(fitStr(a, display(title, false), W * 0.36)), tn = Math.ceil(tg.length * prog(lt, 3.3, 3.3 + 0.09 * tg.length));
+                const tg = E.graphemes(fitStr(a, display(title, false), W * 0.36)), tn = Math.ceil(tg.length * prog(lt, 3.3, 3.3 + 0.09 * tg.length, ease.linear));
                 a.fillText(tg.slice(0, tn).join(''), tx, ty + 44 * u);
+                // 刚打出来的几个字先是粉的，0.7 秒内褪回白（原版片尾逐字打出时字头带一段粉）
+                for (let i = Math.max(0, tn - 8); i < tn; i += 1) {
+                    const pk = 1 - clamp((lt - 3.3 - 0.09 * i) / 0.7, 0, 1);
+                    if (pk <= 0) continue;
+                    a.save(); a.globalAlpha = k2 * pk; a.fillStyle = rgba('pink', 1);
+                    a.fillText(tg[i], tx + (i ? a.measureText(tg.slice(0, i).join('')).width : 0), ty + 44 * u); a.restore();
+                }
                 if ('letterSpacing' in a) a.letterSpacing = '0px';
                 hud.rule(a, tx, ty + 64 * u, tx + W * 0.32 * k2, rgba('bone', 0.22));
                 const meta1 = [f.track.artist, f.track.album].filter(Boolean).join('  ·  ').toUpperCase().slice(0, 52) || 'VCP MUSIC VIDEO';
