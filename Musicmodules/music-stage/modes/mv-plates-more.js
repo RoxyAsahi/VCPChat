@@ -426,11 +426,30 @@ void main() {
             const PETALS = Array.from({ length: 26 }, () => ({ x: R(), y: R(), s: 2 + R() * 4, v: 0.02 + R() * 0.05, ph: R() * 6 }));
             let drawn = '';
             const paint = (title, big, chibi) => {
-                const key = `${title}|${big}|${chibi ? 1 : 0}`;
+                const sheet = ctx.art?.letterPaper?.ready ? ctx.art.letterPaper.img : null;
+                const key = `${title}|${big}|${chibi ? 1 : 0}|${sheet ? 1 : 0}`;
                 if (key === drawn) return;
                 drawn = key;
                 const c = canvas.getContext('2d');
                 c.clearRect(0, 0, CW, CH);
+                if (sheet) {
+                    // 有画好的信纸底图（樱花角饰、小猫、火漆都在图里）：只往上写标题和手写大字
+                    c.drawImage(sheet, 0, 0, CW, CH);
+                    c.fillStyle = '#c23a62'; c.font = font('serif', 26, 600); c.textAlign = 'center';
+                    c.fillText(fitStr(c, `${title}  ·  星途志愿单`, CW * 0.6), CW * 0.57, CH * 0.083);
+                    c.save(); c.translate(CW / 2, CH * 0.34); c.rotate(-0.06);
+                    let sz2 = 92; c.font = font('display', sz2, 700);
+                    while (c.measureText(big).width > CW - 150 && sz2 > 40) { sz2 -= 4; c.font = font('display', sz2, 700); }
+                    c.fillStyle = '#e0457a'; c.fillText(big, 0, 0);
+                    c.strokeStyle = '#e0457a'; c.lineWidth = 5; c.lineCap = 'round';
+                    const bw2 = Math.min(CW - 150, c.measureText(big).width);
+                    c.beginPath(); c.moveTo(-bw2 / 2, sz2 * 0.32); c.quadraticCurveTo(0, sz2 * 0.42, bw2 / 2, sz2 * 0.26); c.stroke();
+                    c.restore();
+                    if (chibi) c.drawImage(chibi, 60, CH - 250, 150, 150);
+                    c.textAlign = 'left';
+                    tex.needsUpdate = true;
+                    return;
+                }
                 c.fillStyle = '#fbeef0'; c.fillRect(0, 0, CW, CH);
                 // 纸纹
                 for (let i = 0; i < 1400; i += 1) { c.fillStyle = `rgba(200,150,160,${0.03 + R() * 0.04})`; c.fillRect(R() * CW, R() * CH, 1.5, 1.5); }
