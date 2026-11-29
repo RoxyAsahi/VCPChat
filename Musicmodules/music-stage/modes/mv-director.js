@@ -63,7 +63,9 @@
     const GAP_SECTION = 5.5;   // 两句之间空这么久就算换段
     const GAP_INTERLUDE = 8;   // 空这么久中间插一个间奏镜头
     const LEAD = 0.35;         // 镜头比第一句早切进来一点
-    const MAX_SHOT = 14;       // 一个镜头最长（秒），太长就拆
+    const MAX_SHOT = 14;
+    const INTERLUDE_SHOT = 12; // 纯音乐段一镜大约这么长
+    const OUTRO_KEEP = 36;     // 歌词唱完后片尾（信纸+片尾卡）最多占这么久       // 一个镜头最长（秒），太长就拆
 
     const sectionsOf = (lines, duration) => {
         const idx = [];
@@ -150,6 +152,19 @@
             last = e.plate;
         };
 
+        // 纯音乐段：按 INTERLUDE_SHOT 秒左右切成几镜，间奏镜头轮换，别一个镜头挂半分钟
+        const fillInterlude = (iStart, iEnd, si) => {
+            const pool = POOLS.interlude;
+            const n = Math.max(1, Math.round((iEnd - iStart) / INTERLUDE_SHOT));
+            for (let k = 0; k < n; k += 1) {
+                const c = used.get('interlude') || 0;
+                used.set('interlude', c + 1);
+                let ip = pool[c % pool.length];
+                if (ip === last && pool.length > 1) { ip = pool[(c + 1) % pool.length]; used.set('interlude', c + 2); }
+                push({ plate: ip, start: iStart + (iEnd - iStart) * k / n, end: iStart + (iEnd - iStart) * (k + 1) / n, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
+            }
+        };
+
         const firstStart = sections.length ? lines[sections[0].lines[0]].startTime : duration;
         push({ plate: INTRO, start: 0, end: Math.max(0.5, firstStart - LEAD), kind: 'intro', section: -1, lines: [], variant: 0, flash: false });
 
@@ -190,16 +205,7 @@
             if (interlude) {
                 const iStart = sEnd;
                 const iEnd = lines[nextSec.lines[0]].startTime - LEAD;
-                const ip = POOLS.interlude[(used.get('interlude') || 0) % POOLS.interlude.length];
-                used.set('interlude', (used.get('interlude') || 0) + 1);
-                const ip0 = ip === last ? POOLS.interlude[1] : ip;
-                // 间奏太长就拆两镜，第二镜换个分镜
-                if (iEnd - iStart > 13 && POOLS.interlude.length > 1) {
-                    const mid = iStart + (iEnd - iStart) * 0.55;
-                    const ip1 = POOLS.interlude[(POOLS.interlude.indexOf(ip0) + 1) % POOLS.interlude.length];
-                    push({ plate: ip0, start: iStart, end: mid, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
-                    push({ plate: ip1, start: mid, end: iEnd, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
-                } else push({ plate: ip0, start: iStart, end: iEnd, kind: 'interlude', section: si, lines: [], variant: 2, flash: false });
+                fillInterlude(iStart, iEnd, si);
             }
         });
         const tailStart = entries.length ? entries[entries.length - 1].end : 0;
@@ -207,9 +213,15 @@
             // 尾巴够长、舞台有信纸镜时，先落一张信纸再进片尾
             const LETTER = POOLS.outro[1];
             let ts = tailStart;
-            if (LETTER && duration - tailStart > 16) {
-                ts = tailStart + Math.min(12, (duration - tailStart) * 0.45);
-                push({ plate: LETTER, start: tailStart, end: ts, kind: 'outro', section: sections.length, lines: [], variant: 0, flash: false });
+            // 歌词早早唱完、后面还有很长的纯音乐：先放间奏镜头，片尾只留最后一段
+            if (duration - tailStart > OUTRO_KEEP + INTERLUDE_SHOT) {
+                ts = duration - OUTRO_KEEP;
+                fillInterlude(tailStart, ts, sections.length);
+            }
+            const tailFrom = ts;
+            if (LETTER && duration - tailFrom > 16) {
+                ts = tailFrom + Math.min(12, (duration - tailFrom) * 0.45);
+                push({ plate: LETTER, start: tailFrom, end: ts, kind: 'outro', section: sections.length, lines: [], variant: 0, flash: false });
             }
             push({ plate: OUTRO, start: ts, end: duration, kind: 'outro', section: sections.length, lines: [], variant: 1, flash: false });
         }
