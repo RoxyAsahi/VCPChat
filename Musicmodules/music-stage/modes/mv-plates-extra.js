@@ -818,6 +818,20 @@ void main() {
                             a.save(); a.globalAlpha = al;
                             a.drawImage(im, cx0 + cw * cut, cy0, cw * (1 - cut), ch, hx + hw * cut, hy, hw * (1 - cut), hh);
                             a.restore();
+                            // 指尖碰到雪：一圈圈细光环往外扩，几粒冰屑闪
+                            if (near > 0.9) {
+                                const cx = sx, k0 = (near - 0.9) * 10;
+                                b.lineWidth = 1.6;
+                                for (let j = 0; j < 2; j += 1) {
+                                    const ph = (lt * 0.6 + j * 0.5) % 1;
+                                    b.strokeStyle = rgba('cyan', 0.95 * k0 * (1 - ph) ** 1.5); b.beginPath(); b.arc(cx, sy, 14 + ph * 70, 0, Math.PI * 2); b.stroke();
+                                }
+                                for (let j = 0; j < 5; j += 1) {
+                                    const an = j * 1.26 + 0.4, ph = (lt * 0.45 + j * 0.2) % 1, r = 18 + ph * 50;
+                                    b.fillStyle = rgba('bone', 0.8 * k0 * Math.sin(ph * Math.PI));
+                                    b.beginPath(); b.arc(cx + Math.cos(an) * r, sy + Math.sin(an) * r - ph * 10, 1.9, 0, Math.PI * 2); b.fill();
+                                }
+                            }
                         }
                     }
                 }
