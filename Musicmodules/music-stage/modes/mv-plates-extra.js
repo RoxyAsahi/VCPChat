@@ -689,6 +689,27 @@ void main() {
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
+                // 星形小雪花（六根细枝，带小叉），慢慢飘、慢慢转；原版这一镜四周散着的就是这种，不是圆点
+                {
+                    const R = P.util.rng(77 + f.entry.index);
+                    b.lineCap = 'round';
+                    for (let i = 0; i < 16; i += 1) {
+                        const sx = W * (0.06 + 0.88 * R()), sy0 = H * R(), sp = 6 + 10 * R(), r = H * (0.007 + 0.011 * R()), al = 0.35 + 0.45 * R(), rs = (R() - 0.5) * 0.6;
+                        const sy = (sy0 + lt * sp) % (H * 1.05), x0 = sx + Math.sin(lt * 0.4 + i) * 8;
+                        const pink = i % 7 === 3;
+                        b.strokeStyle = pink ? rgba('pink', al) : `rgba(228,232,244,${al})`; b.lineWidth = 1;
+                        b.save(); b.translate(x0, sy); b.rotate(lt * rs + i);
+                        b.beginPath();
+                        for (let k = 0; k < 6; k += 1) {
+                            const c = Math.cos(k * Math.PI / 3), s2 = Math.sin(k * Math.PI / 3);
+                            b.moveTo(0, 0); b.lineTo(c * r, s2 * r);
+                            const mx = c * r * 0.6, my = s2 * r * 0.6, q = r * 0.3;
+                            b.moveTo(mx, my); b.lineTo(mx + Math.cos(k * Math.PI / 3 + 0.7) * q, my + Math.sin(k * Math.PI / 3 + 0.7) * q);
+                            b.moveTo(mx, my); b.lineTo(mx + Math.cos(k * Math.PI / 3 - 0.7) * q, my + Math.sin(k * Math.PI / 3 - 0.7) * q);
+                        }
+                        b.stroke(); b.restore();
+                    }
+                }
                 const has = ctx.art?.touchSnow?.ready;
                 const fig = has ? P.util.figure(ctx, eng, 'touchSnow', 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST);
                 const art = fig.art;
