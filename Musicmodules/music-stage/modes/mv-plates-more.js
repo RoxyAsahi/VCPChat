@@ -426,13 +426,14 @@ void main() {
             [desk.geometry, deskMat, paper.geometry, paperMat, tex, shadow.geometry, shadowMat].forEach(eng.track);
             const R = P.util.rng(31);
             const PETALS = Array.from({ length: 26 }, () => ({ x: R(), y: R(), s: 2 + R() * 4, v: 0.02 + R() * 0.05, ph: R() * 6 }));
-            let drawn = '';
+            let drawn = '', written = '';
+            const base = document.createElement('canvas'); base.width = CW; base.height = CH;
             const paint = (title, big, chibi) => {
                 const sheet = ctx.art?.letterPaper?.ready ? ctx.art.letterPaper.img : null;
                 const key = `${title}|${big}|${chibi ? 1 : 0}|${sheet ? 1 : 0}`;
                 if (key === drawn) return;
-                drawn = key;
-                const c = canvas.getContext('2d');
+                drawn = key; written = '';
+                const c = base.getContext('2d');
                 c.clearRect(0, 0, CW, CH);
                 if (sheet) {
                     // 有画好的信纸底图（樱花角饰、小猫、火漆都在图里）：只往上写标题和手写大字
@@ -449,7 +450,6 @@ void main() {
                     c.restore();
                     if (chibi) c.drawImage(chibi, 60, CH - 250, 150, 150);
                     c.textAlign = 'left';
-                    tex.needsUpdate = true;
                     return;
                 }
                 c.fillStyle = '#fbeef0'; c.fillRect(0, 0, CW, CH);
@@ -484,6 +484,22 @@ void main() {
                 // 左下 Q 版 Nova
                 if (chibi) c.drawImage(chibi, 70, CH - 260, 170, 170);
                 c.textAlign = 'left';
+            };
+            // 横线上一个字一个字写出前面唱过的几句（像在信里抄歌词），字数变了才重画信纸
+            const write = (notes, n, sheet) => {
+                const key = `${drawn}|${n}`;
+                if (key === written) return;
+                written = key;
+                const c = canvas.getContext('2d');
+                c.clearRect(0, 0, CW, CH); c.drawImage(base, 0, 0);
+                c.font = font('serif', 23, 500, 'italic'); c.fillStyle = 'rgba(122,62,86,0.88)'; c.textAlign = 'left';
+                let left = n;
+                notes.forEach((s, i) => {
+                    if (left <= 0) return;
+                    const y = (sheet ? CH * (0.4263 + i * 0.0522) : 420 + i * 44) - 7, g = E.graphemes(s).slice(0, left);
+                    left -= g.length;
+                    c.fillText(fitStr(c, g.join(''), CW * 0.74), CW * 0.13 + (i % 2) * 8, y);
+                });
                 tex.needsUpdate = true;
             };
             return {
@@ -495,6 +511,8 @@ void main() {
                     const big = line ? (line.fullText || '').slice(0, 10) : (title || '一路顺风');
                     const chibi = ctx.chibi?.('happy');
                     paint(String(title).slice(0, 14), big, chibi?.ready ? chibi.img : null);
+                    const notes = (f.lines || []).filter(l => l.startTime < f.entry.start && (l.fullText || '').trim()).slice(-5).map(l => l.fullText.trim());
+                    write(notes, Math.floor(Math.max(0, lt - 2.4) * 9), Boolean(ctx.art?.letterPaper?.ready));
                     // 前 2.6 秒从上方飘落，之后静止，镜头慢慢推近
                     const fall = prog(lt, 0, 2.6, ease.outCubic);
                     const push = prog(lt, 2.6, dur, ease.inOutSine);
