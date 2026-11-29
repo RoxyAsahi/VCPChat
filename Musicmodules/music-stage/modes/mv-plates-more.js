@@ -92,6 +92,17 @@ void main() {
                     b.strokeStyle = g; b.lineWidth = 1.6; b.lineCap = 'round';
                     b.beginPath(); b.moveTo(hx, hy); b.lineTo(hx + L * 0.5, hy - L * 0.18); b.stroke();
                 }
+                // 小小的 Nova 从右上方朝星芒落下去，越落越小，没进光里（原版星路这一镜）
+                if (ctx.art?.flyFull?.ready) {
+                    const art = P.util.figure(ctx, eng, 'flyFull', 'full', P.util.FULL).art, dur = Math.max(3, f.entry.end - f.entry.start), q = prog(lt, 0, dur * 0.65, ease.inCubic);
+                    if (art && q < 1) {
+                        const tx = clamp(fx, 0.15, 0.85) * W, ty = H * 0.3, h = H * (0.2 - 0.17 * q), w = h * art.w / art.h;
+                        const cx = tx + (W * 0.9 - tx) * (1 - q), cy = ty + (H * 0.17 - ty) * (1 - q);
+                        a.save(); a.translate(cx, cy); a.rotate(-0.5 - q * 0.4); P.util.drawCel(a, b, art, -w / 2, -h / 2, w, h, { glow: 0.8, tint: '#ffd2e4', alpha: 1 - prog(q, 0.85, 1) }); a.restore();
+                        const tr = b.createLinearGradient(cx, cy, cx + W * 0.06, cy - H * 0.04); tr.addColorStop(0, `rgba(255,210,235,${0.5 * (1 - q)})`); tr.addColorStop(1, 'rgba(255,210,235,0)');
+                        b.strokeStyle = tr; b.lineWidth = 2; b.beginPath(); b.moveTo(cx, cy); b.lineTo(cx + W * 0.06, cy - H * 0.04); b.stroke();
+                    }
+                }
                 const line = f.line;
                 let burst = 0;
                 if (line) {
