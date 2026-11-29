@@ -635,7 +635,7 @@ void main() {
                     const push = prog(lt, 0, Math.max(6, dur), ease.inOutSine);
                     // 底下压着播放条，人整个放在播放条上方（不让下半身被挡）
                     const h = H * ((cat ? 0.5 : 0.6) + 0.04 * push), w = h * art.w / art.h;
-                    const x = W * 0.5 - w / 2, y = H * 0.87 - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
+                    const x = W * 0.5 - w / 2, y = H * 0.835 - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
                     const al = prog(lt, 0, 1.2);
                     const gx = x + w * (cat ? 0.3 : 0.6), gy = y + h * (cat ? 0.72 : 0.6), gr = h * (0.42 + 0.06 * Math.sin(t * 1.7) + 0.08 * f.audio.impact);
                     const g = b.createRadialGradient(gx, gy, 0, gx, gy, gr);

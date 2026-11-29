@@ -700,7 +700,7 @@ void main() {
                 if (line) {
                     const k = P.util.lineIn(f, line);
                     const { upper, pre, big } = labelAndWord(line);
-                    const x = W * 0.035, y0 = H * 0.74;
+                    const x = W * 0.035, y0 = H * 0.62; // 大字整行停在播放条上方
                     a.save(); a.globalAlpha = k;
                     a.font = font('mono', 12, 700); a.fillStyle = rgba('cyan', 0.85);
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);
