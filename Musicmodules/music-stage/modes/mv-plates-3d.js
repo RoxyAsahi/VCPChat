@@ -827,9 +827,15 @@ void main() {
                     const k = lineIn(f, line);
                     const upper = isLatin(line.fullText);
                     const words = wordsOf(line);
-                    const base = Math.round(H * 0.05);
+                    let base = Math.round(H * 0.05);
                     a.save(); a.globalAlpha = k;
                     let s0 = 0.02; while (s0 < 0.5 && along(s0).x < W * 0.07) s0 += 0.005;
+                    // 长句：整句沿带子排不下就缩字号，别跑出画面
+                    const chord = Math.max(1, Math.hypot(pts[120][0] - pts[0][0], pts[120][1] - pts[0][1]));
+                    a.font = font('serif', base, 700);
+                    let gw = 0; for (const w of words) for (const g of E.graphemes(w.text)) gw += a.measureText(g).width;
+                    const need = gw * 1.02 / chord * 1.12 + 0.04;
+                    if (need > 0.96 - s0) base = Math.max(14, Math.floor(base * (0.96 - s0) / need));
                     // 原版那样：正在唱的词粉色放大，唱过的回到亮白，没唱的灰
                     words.forEach((w) => {
                         const on = sungNow(w, t);
