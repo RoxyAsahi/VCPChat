@@ -166,7 +166,8 @@ void main() {
                     const line = list[i];
                     card.mesh.visible = Boolean(line) || i === 0;
                     const slot = i - 1 + (1 - switchK);
-                    const enter = prog(lt, 0.05 + i * 0.1, 0.6 + i * 0.1, ease.outBack);
+                    // 切进来时整座胶片塔已经在画面里（原版一刀切进来就是满屏斜卡），只留一点点往前落定
+                    const enter = 0.88 + 0.12 * prog(lt, 0, 0.35 + i * 0.05, ease.outCubic);
                     card.mesh.position.set(0.4 + slot * 0.55, slot * 1.95, -slot * 0.5);
                     card.mesh.rotation.set(-0.55, 0.32, 0.12);
                     card.mesh.scale.setScalar(Math.max(0.01, enter));
