@@ -533,13 +533,14 @@ void main() {
                     if (lt >= sw) { card = card || P.get('endcard')(ctx); return card.render({ ...f, lt: lt - sw }, out); }
                 }
                 const dark = !f.line && dur >= 14 ? clamp((lt - (sw - 0.8)) / 0.8) : 0;
-                sky.set({ uT: t, uTop: linear('#0c0a1c'), uBottom: linear('#2a1626'), uWarm: linear('#ff9a4a').map(v => v * 0.6), uLight: [f.line ? W * 0.5 : W * 0.62, H * 0.85], uSnow: 1 }).render(out);
+                sky.set({ uT: t, uTop: linear(f.line ? '#120a1c' : '#0c0a1c'), uBottom: linear(f.line ? '#3a1d30' : '#2a1626'), uWarm: linear('#ff9a4a').map(v => v * 0.6), uLight: [f.line ? W * 0.5 : W * 0.62, H * 0.85], uSnow: f.line ? 0.4 : 1 }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
                 // 平涂 Nova 半身，暖色外发光，慢慢推近
                 // 远处的冬夜城（插画在才画）：上沿渐隐，压暗
-                const city = ctx.art?.city;
+                // 唱词时原版是一片暗紫红的空场，只在纯片尾才垫城
+                const city = f.line ? null : ctx.art?.city;
                 if (city?.ready) {
                     if (!city.faded) {
                         const img = city.img, c = document.createElement('canvas');
@@ -557,8 +558,29 @@ void main() {
                     a.fillStyle = 'rgba(10,6,20,0.35)'; a.fillRect(0, H - ch, W, ch); a.restore();
                 }
                 const cat = ctx.art?.withCat?.ready;
-                const art = (cat ? P.util.figure(ctx, eng, 'withCat', 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST)).art;
-                if (art) {
+                const fg = cat ? P.util.figure(ctx, eng, 'withCat', 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST);
+                const art = fg.art;
+                if (art && f.line) {
+                    // 唱词时：暗色人影 + 青色描线，手边一团暖金光（原版雪夜那一镜的画法）
+                    const push = prog(lt, 0, Math.max(6, dur), ease.inOutSine);
+                    const h = H * ((cat ? 0.56 : 0.66) + 0.05 * push), w = h * art.w / art.h;
+                    const x = W * 0.5 - w / 2, y = H - h - H * 0.04 + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
+                    const al = prog(lt, 0, 1.2);
+                    const gx = x + w * (cat ? 0.3 : 0.6), gy = y + h * (cat ? 0.72 : 0.6), gr = h * (0.42 + 0.06 * Math.sin(t * 1.7) + 0.08 * f.audio.impact);
+                    const g = b.createRadialGradient(gx, gy, 0, gx, gy, gr);
+                    g.addColorStop(0, `rgba(255,214,150,${0.75 * al})`); g.addColorStop(0.3, `rgba(255,160,80,${0.3 * al})`); g.addColorStop(1, 'rgba(255,120,60,0)');
+                    b.fillStyle = g; b.fillRect(gx - gr, gy - gr, gr * 2, gr * 2);
+                    if (!P.util.neonFigure(a, b, eng, fg, x, y, w, h, { alpha: al, fill: 0.62, glow: 0.3, tint: '#ffc78a', stops: [[0, '#3a9fb8'], [1, '#1a7f9c']] })) {
+                        P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.65, tint: '#ffc78a', alpha: al });
+                    }
+                    // 暖光里飘几点金色火星
+                    const R = P.util.rng(f.entry.index * 7 + 3);
+                    for (let i = 0; i < 16; i += 1) {
+                        const ph = (t * (0.08 + R() * 0.12) + R()) % 1, px = gx + (R() - 0.5) * gr * 1.6 + Math.sin(t + i) * 8, py = gy - ph * gr * 1.4;
+                        b.fillStyle = `rgba(255,${180 + (i % 3) * 25},120,${(1 - ph) * 0.8 * al})`;
+                        b.beginPath(); b.arc(px, py, 1.2 + R() * 1.8, 0, Math.PI * 2); b.fill();
+                    }
+                } else if (art) {
                     const push = prog(lt, 0, Math.max(6, f.entry.end - f.entry.start), ease.inOutSine);
                     const h = H * ((cat ? (f.line ? 0.54 : 0.74) : 0.9) + 0.06 * push), w = h * art.w / art.h;
                     const x = (f.line ? W * 0.5 : W * 0.66) - w / 2, y = H - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
