@@ -381,19 +381,24 @@ void main() {
                 a.save(); a.globalAlpha = k2;
                 hud.label(a, '◆ 03  NOVA  ·  FINAL CONTACT', W * 0.445, H * 0.52, { size: 8, colour: rgba('cyan', 0.75) });
                 a.font = font('serif', Math.round(34 * u), 400, 'italic'); a.fillStyle = rgba('gold', 1);
-                a.fillText('Bon voyage.', tx, ty);
+                // Bon voyage 像手写一样从左往右写出来，笔尖一颗金点
+                const bw = a.measureText('Bon voyage.').width, hw = prog(lt, 1.2, 2.8, ease.inOutSine);
+                a.save(); a.beginPath(); a.rect(tx - 4, ty - 40 * u, (bw + 8) * hw, 54 * u); a.clip(); a.fillText('Bon voyage.', tx, ty); a.restore();
+                if (hw > 0 && hw < 1) { a.fillStyle = rgba('gold', 1); a.beginPath(); a.arc(tx + bw * hw, ty - 10 * u + Math.sin(lt * 30) * 6 * u, 2.5 * u, 0, Math.PI * 2); a.fill(); }
                 const title = String(f.track.title || '').replace(/\.[a-z0-9]{2,4}$/i, '');
                 const upper = isLatin(title);
                 a.font = font('sans', Math.round(32 * u), 600); a.fillStyle = rgba('bone', 0.95);
                 if (!upper && 'letterSpacing' in a) a.letterSpacing = `${Math.round(8 * u)}px`;
-                a.fillText(fitStr(a, display(title, false), W * 0.36), tx, ty + 44 * u);
+                // 曲名一个字一个字打出来
+                const tg = E.graphemes(fitStr(a, display(title, false), W * 0.36)), tn = Math.ceil(tg.length * prog(lt, 2.4, 2.4 + 0.09 * tg.length));
+                a.fillText(tg.slice(0, tn).join(''), tx, ty + 44 * u);
                 if ('letterSpacing' in a) a.letterSpacing = '0px';
                 hud.rule(a, tx, ty + 64 * u, tx + W * 0.32 * k2, rgba('bone', 0.22));
                 const meta1 = [f.track.artist, f.track.album].filter(Boolean).join('  ·  ').toUpperCase().slice(0, 52) || 'VCP MUSIC VIDEO';
                 hud.label(a, meta1, tx, ty + 84 * u, { size: Math.round(10 * u), colour: rgba('bone', 0.45) });
                 hud.label(a, `RUNTIME ${hud.timecode(f.duration)}  ·  LINES ${f.lines?.length ?? '--'}  ·  VCP-MV`, tx, ty + 100 * u, { size: Math.round(10 * u), colour: rgba('bone', 0.45) });
                 a.strokeStyle = rgba('bone', 0.45); a.lineWidth = 1; a.strokeRect(tx, ty + 118 * u, Math.max(W * 0.12, 168 * u), 20 * u);
-                hud.label(a, '▸  UNTIL THE SNOW RETURNS', tx + 7 * u, ty + 131.5 * u, { size: Math.round(9 * u), colour: rgba('bone', 0.75) });
+                hud.label(a, `${(t * 1.6) % 1 < 0.55 ? '▸' : ' '}  UNTIL THE SNOW RETURNS`, tx + 7 * u, ty + 131.5 * u, { size: Math.round(9 * u), colour: rgba('bone', 0.75) });
                 a.restore();
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.6 });
