@@ -662,8 +662,10 @@ void main() {
                 const art = fig.art;
                 if (art) {
                     const push = prog(lt, 0, Math.max(4, f.entry.end - f.entry.start), ease.inOutSine);
-                    const h = H * (1.02 + 0.05 * push), w = h * art.w / art.h;
-                    const x = W * 0.97 - w + (1 - prog(lt, 0, 1, ease.outCubic)) * 40, y = H - h + H * 0.03;
+                    const hands = ctx.art?.handsReach;
+                    const h = H * ((hands?.ready ? 0.94 : 1.02) + 0.05 * push), w = h * art.w / art.h;
+                    // 有手的插画时：Nova 挪到左边、面朝右，手从右边伸过来（原版构图的镜像，免得翻转人物把徽章字也翻了）
+                    const x = (hands?.ready ? W * 0.47 - w * 0.8 : W * 0.97 - w) + (1 - prog(lt, 0, 1, ease.outCubic)) * 40, y = H - h + H * 0.03;
                     P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.55, tint: '#bfe8ff', alpha: prog(lt, 0, 0.8) });
                     if (has) {
                         // 鼻尖那片雪：一点青白闪光（插画里雪花大约在 0.79, 0.43）
@@ -674,6 +676,27 @@ void main() {
                         const g = b.createRadialGradient(sx, sy, 0, sx, sy, 40 * tw);
                         g.addColorStop(0, rgba('bone', 0.9)); g.addColorStop(0.25, rgba('cyan', 0.45)); g.addColorStop(1, rgba('cyan', 0));
                         b.fillStyle = g; b.beginPath(); b.arc(sx, sy, 40 * tw, 0, Math.PI * 2); b.fill();
+                        if (hands?.ready) {
+                            // 一只手从右边伸进来，指尖慢慢靠近鼻尖那片雪，停在差一点的地方（取手的插画右半边）
+                            const im = hands.img, cx0 = im.width * 0.5, cw = im.width * 0.5, ch = im.height * 0.5, cy0 = im.height * 0.25;
+                            const hw = W * 0.42, hh = hw * ch / cw;
+                            const near = prog(lt, 0.2, Math.max(3, (f.entry.end - f.entry.start) * 0.7), ease.outCubic);
+                            const tipX = sx + 26 + (1 - near) * W * 0.2, tipY = sy + 6;
+                            const hx = tipX - hw * 0.02, hy = tipY - hh * ((im.height * 0.477 - cy0) / ch);
+                            // 手的插画皮肤是透明的（只有线），在夜里改成白色发光线稿；袖口照原色画
+                            const cut = 0.68, al = prog(lt, 0, 0.8);
+                            a.save(); a.globalAlpha = al; a.filter = 'brightness(0) invert(1)';
+                            a.shadowColor = 'rgba(255,150,200,0.9)'; a.shadowBlur = 14;
+                            a.drawImage(im, cx0, cy0, cw * cut, ch, hx, hy, hw * cut, hh);
+                            a.drawImage(im, cx0, cy0, cw * cut, ch, hx, hy, hw * cut, hh);
+                            a.restore();
+                            b.save(); b.globalAlpha = al * 0.8; b.filter = 'brightness(0) invert(1) blur(2px)';
+                            b.drawImage(im, cx0, cy0, cw * cut, ch, hx, hy, hw * cut, hh);
+                            b.restore();
+                            a.save(); a.globalAlpha = al;
+                            a.drawImage(im, cx0 + cw * cut, cy0, cw * (1 - cut), ch, hx + hw * cut, hy, hw * (1 - cut), hh);
+                            a.restore();
+                        }
                     }
                 }
                 // 远处几颗粉色星
@@ -693,7 +716,7 @@ void main() {
                     const size = Math.round(H * 0.034);
                     const rows = P.util.splitRows(a, line, size, 'sans', upper);
                     rows.forEach((r, i) => {
-                        let px = W * 0.07;
+                        let px = ctx.art?.handsReach?.ready && ctx.art?.touchSnow?.ready ? W * 0.6 : W * 0.07;
                         r.forEach((w) => {
                             a.font = font('sans', size, 700);
                             const s = display(w.text, false);
