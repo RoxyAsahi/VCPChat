@@ -515,7 +515,11 @@ void main() {
                     a.font = font('mono', 12, 700); a.fillStyle = rgba('cyan', 0.85);
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);
                     const text = big.map(w => display(w.text, upper)).join('');
-                    const size = fit(a, text, 'display', 900, W * 0.62, H * 0.12, 30);
+                    // 字收在星的左边（星在正中），身后垫一层很淡的暗雾，免得没唱到的空心字被星光吃掉
+                    const size = fit(a, text, 'display', 900, W * 0.38, H * 0.12, 30);
+                    const sg = a.createRadialGradient(x + W * 0.2, y0 + size * 0.6, 0, x + W * 0.2, y0 + size * 0.6, W * 0.3);
+                    sg.addColorStop(0, 'rgba(8,8,12,0.38)'); sg.addColorStop(1, 'rgba(8,8,12,0)');
+                    a.fillStyle = sg; a.fillRect(0, y0 - W * 0.3, W * 0.55, W * 0.6);
                     P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba('bone', 1), outline: 'rgba(228,230,238,0.6)', upper });
                     a.restore();
                 }
