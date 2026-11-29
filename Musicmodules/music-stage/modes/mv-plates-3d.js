@@ -44,7 +44,7 @@ void main() {
 }`;
     // 绳纹圆环：沿环身斜着走的细纹
     const ROPE_FS = `
-uniform vec3 uPink; uniform float uT; uniform float uPulse;
+uniform vec3 uPink; uniform float uT; uniform float uPulse; uniform float uHot;
 varying vec3 vN; varying vec3 vV; varying vec2 vUv;
 void main() {
     vec3 n = normalize(vN);
@@ -61,6 +61,9 @@ void main() {
     float spec = pow(max(dot(reflect(-L1, n), vV), 0.0), 18.0);
     col += vec3(1.0) * spec * (0.35 + 0.65 * m) * 0.9;
     col += uPink * (fr * 0.6 + pow(max(dot(n, Lp), 0.0), 3.0) * 0.7) * (0.8 + uPulse) * (0.3 + 0.7 * m);
+    // 一段粉色霓虹沿环身慢慢绕（原版环上总有一截烧得发亮的粉光）
+    float hot = pow(0.5 + 0.5 * cos((vUv.x - uT * 0.07) * 6.2831), 10.0);
+    col += vec3(2.0, 0.2, 0.62) * hot * uHot * (0.7 + 0.3 * m);
     gl_FragColor = vec4(col, 1.0);
 }`;
     const ROPE_VS = `
@@ -90,7 +93,7 @@ void main() {
         smallGeo.computeVertexNormals();
         const smalls = [];
         for (let i = 0; i < 5; i += 1) { const m = new T.Mesh(smallGeo, smallMat); scene.add(m); smalls.push(m); }
-        const ropeMat = new T.ShaderMaterial({ uniforms: { uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uT: { value: 0 }, uPulse: { value: 0 } }, vertexShader: ROPE_VS, fragmentShader: ROPE_FS, extensions: { derivatives: true } });
+        const ropeMat = new T.ShaderMaterial({ uniforms: { uPink: { value: new T.Vector3(...linear('#ff5a9b')) }, uT: { value: 0 }, uPulse: { value: 0 }, uHot: { value: 0.9 } }, vertexShader: ROPE_VS, fragmentShader: ROPE_FS, extensions: { derivatives: true } });
         const ringGeo1 = new T.TorusGeometry(2.45, 0.16, 24, 300);
         const ringGeo2 = new T.TorusGeometry(2.05, 0.12, 20, 260);
         const ring1 = new T.Mesh(ringGeo1, ropeMat);
