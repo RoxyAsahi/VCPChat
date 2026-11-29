@@ -76,6 +76,9 @@
     const cutFx = (out, entry, next, k, t) => {
         const add = (key, v) => { out[key] = (out[key] ?? (key === 'bloom' ? 0.55 : 0.15)) + v; };
         const fall = (a, b) => 1 - prog(k, a, b);
+        // 推镜：副歌的硬切、甩切和爆点先放大一点再回落
+        const zoom = { hard: entry.kind === 'chorus' ? 0.05 : 0, whip: 0.07, drop: 0.09, invert: 0.04 }[entry.cut];
+        if (zoom) out.zoom = Math.max(out.zoom || 0, zoom * (1 - ease.outCubic(prog(k, 0, 0.32))));
         switch (entry.cut) {
             case 'hard': add('ca', fall(0, 2 * F) * 2.4); out.soft = Math.max(out.soft || 0, fall(0, 2 * F) * 0.8); break;
             case 'soft': out.soft = Math.max(out.soft || 0, fall(0, 0.32) ** 2 * 1.6); out.exposure = (out.exposure ?? 1) * (1 + fall(0, 0.32) * 0.25); break;
