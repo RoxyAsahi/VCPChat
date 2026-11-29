@@ -457,8 +457,12 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                 a.textAlign = 'right'; a.fillText('→ ' + hud.timecode(t), sx + sw - 10, sy + 13); a.textAlign = 'left';
                 if (line) {
                     const upper = isLatin(line.fullText);
-                    const size = fit(a, display(line.fullText, upper), 'display', 900, sw - 48, sh * 0.42, 22);
-                    P.util.typeWords(a, wordsOf(line), t, W / 2, sy + 18 + (sh - 18) * 0.5 + size * 0.36, { size, align: 'center', fill: rgba('bone', 1), outline: 'rgba(230,226,236,0.45)', upper });
+                    // 英文长句像原版字牌那样拆两排；按 typeWords 实际排出来的宽度量，免得出框
+                    const ws = wordsOf(line);
+                    const rows = upper && ws.length > 3 ? P.util.splitRows(a, line, 100, 'display', upper).filter(r => r.length) : [ws];
+                    const size = P.util.rowsFit(a, rows, sw - 48, rows.length > 1 ? sh * 0.3 : sh * 0.42, 'display', upper);
+                    const cy0 = sy + 18 + (sh - 18) * 0.5 + size * 0.36 - (rows.length - 1) * size * 0.52;
+                    rows.forEach((r, i) => P.util.typeWords(a, r, t, W / 2, cy0 + i * size * 1.04, { size, align: 'center', fill: rgba('bone', 1), outline: 'rgba(230,226,236,0.45)', upper }));
                 } else {
                     const title = String(f.track.title || '').replace(/\.[a-z0-9]{2,4}$/i, '');
                     const size = fit(a, title, 'serif', 400, sw - 48, sh * 0.36, 20, 'italic');
