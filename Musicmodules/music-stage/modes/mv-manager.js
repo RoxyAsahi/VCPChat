@@ -330,8 +330,11 @@
                 eng.clear(eng.hdr, [0.01, 0.01, 0.02]);
             }
             const out = { ...post };
-            if (!s.reducedMotion) cutFx(out, entry, tl.entries[entry.index + 1], f.lt, frame.playbackTime);
-            else out.shake = 0;
+            if (!s.reducedMotion) {
+                cutFx(out, entry, tl.entries[entry.index + 1], f.lt, frame.playbackTime);
+                // 副歌里重拍轻轻一顶
+                if (entry.kind === 'chorus') out.zoom = Math.max(out.zoom || 0, (f.audio?.impact || 0) * 0.014);
+            } else out.shake = 0;
             out.bloom = (out.bloom ?? 0.55) * s.bloom;
             out.halation = (out.halation ?? 0.12) * s.bloom;
             out.grain = (out.grain ?? 0.35) * s.grain;
