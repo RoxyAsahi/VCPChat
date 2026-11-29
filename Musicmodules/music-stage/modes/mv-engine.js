@@ -855,8 +855,9 @@ void main() {
                 b.fillStyle = pg; b.beginPath(); b.arc(pen[0], pen[1], 18, 0, Math.PI * 2); b.fill();
             }
             if (label) {
-                hud.label(a, `[portrait][style=NV-01, layers=${tr.paths.length}]`, x + 12, y + 14, { size: 10, colour: 'rgba(65,226,255,0.75)' });
-                hud.label(a, `trace :: ${done}/${tr.paths.length} strokes  //  fill ${Math.round(fill * 100)}%`, x + 12, y + 28, { size: 10, colour: 'rgba(65,226,255,0.55)' });
+                // 放在人物框右上角：左上角会被歌曲信息卡挡住
+                hud.label(a, `[portrait][style=NV-01, layers=${tr.paths.length}]`, x + w - 12, y + 14, { size: 10, align: 'right', colour: 'rgba(65,226,255,0.75)' });
+                hud.label(a, `trace :: ${done}/${tr.paths.length} strokes  //  fill ${Math.round(fill * 100)}%`, x + w - 12, y + 28, { size: 10, align: 'right', colour: 'rgba(65,226,255,0.55)' });
             }
         }
         if (fill <= 0) return;
