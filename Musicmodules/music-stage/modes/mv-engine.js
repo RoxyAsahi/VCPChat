@@ -240,6 +240,13 @@ float pxLine(float d, float w) { float aa = 0.75 / uScale; return 1.0 - smoothst
                 this.tex.minFilter = T.LinearFilter;
                 this.tex.magFilter = T.LinearFilter;
                 disposables.add(this.tex);
+                // 记下这一帧有没有往上画东西：空层不上传也不合成（合成一张全透明的层本来就什么都不变）
+                this.touched = true;
+                const ctx = this.ctx;
+                for (const k of ['fill', 'stroke', 'fillRect', 'strokeRect', 'drawImage', 'fillText', 'strokeText', 'putImageData']) {
+                    const fn = ctx[k];
+                    ctx[k] = (...args) => { this.touched = true; return fn.apply(ctx, args); };
+                }
             }
             fit() {
                 const w = size.w, h = size.h;
@@ -255,9 +262,14 @@ float pxLine(float d, float w) { float aa = 0.75 / uScale; return 1.0 - smoothst
                 c.setTransform(size.scale, 0, 0, size.scale, 0, 0);
                 c.textBaseline = 'alphabetic';
                 c.textAlign = 'left';
+                this.touched = false;
                 return c;
             }
-            upload() { if (!quiet) this.tex.needsUpdate = true; return this.tex; }
+            upload() {
+                if (!this.touched) return null;
+                if (!quiet) this.tex.needsUpdate = true;
+                return this.tex;
+            }
         }
         const layers = [new Layer(), new Layer()];
         // 预热时（后台先画别的镜头）不上传 2D 层：那一帧的结果本来就不显示
@@ -271,6 +283,7 @@ void main() { vec4 c = texture2D(tSrc, vUv); c.rgb = srgbDecode(c.rgb); gl_FragC
         const compNormal = new Pass(compSrc, { tSrc: { value: null }, uOpacity: { value: 1 }, uGain: { value: 1 }, uTint: { value: new T.Vector3(1, 1, 1) } }, 'normal');
         const compAdd = new Pass(compSrc, { tSrc: { value: null }, uOpacity: { value: 1 }, uGain: { value: 1 }, uTint: { value: new T.Vector3(1, 1, 1) } }, 'add');
         const comp = (tex, target, { mode = 'normal', opacity = 1, gain = 1, tint = [1, 1, 1] } = {}) => {
+            if (!tex) return;
             const p = mode === 'add' ? compAdd : compNormal;
             p.set({ tSrc: tex, uOpacity: opacity, uGain: gain, uTint: tint }).render(target);
         };
