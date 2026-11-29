@@ -730,25 +730,48 @@ void main() {
         }
         return k;
     };
+    // 睁眼插画里眼睛的位置（0..1）
+    const EYES = {
+        bustFront: [[0.352, 0.412, 0.459, 0.485], [0.547, 0.412, 0.654, 0.485]],
+        touchSnow: [{ poly: [[0.6411, 0.4219], [0.6571, 0.4155], [0.673, 0.4075], [0.6954, 0.4011], [0.7145, 0.4016], [0.7185, 0.4187], [0.689, 0.4234], [0.6667, 0.4271], [0.6491, 0.4266]], lid: [[0.63, 0.4211], [0.673, 0.4282], [0.7193, 0.4191]] }]
+    };
+    const eyesFor = (key, c) => {
+        if (!EYES[key]) return null;
+        const m = ([u, v]) => [(u - c[0]) / (c[2] - c[0]), (v - c[1]) / (c[3] - c[1])];
+        return EYES[key].map(e => Array.isArray(e) ? [...m(e), ...m(e.slice(2))] : { poly: e.poly.map(m), lid: e.lid.map(m) });
+    };
+    // 眼睛：方框 [u0, v0, u1, v1]（正脸，椭圆眼），或 { poly, lid }（侧脸斜眼：眼白多边形 + 合上时的眼线三点）
+    const eyeBox = e => Array.isArray(e) ? e : [Math.min(...e.poly.map(p => p[0])), Math.min(...e.poly.map(p => p[1])), Math.max(...e.poly.map(p => p[0])), Math.max(...e.poly.map(p => p[1]))];
     const blink = (a, art, x, y, w, h, alpha = 1) => {
         const k = art?.eyes ? blinkAt(live.t) : 0;
         if (k <= 0.02) return;
         if (!art.skin) { // 肤色取眼下脸颊，只读一次
-            const c = art.canvas, [u0, , u1, v1] = art.eyes[0];
+            const c = art.canvas, [u0, , u1, v1] = eyeBox(art.eyes[0]);
             try { const d = c.getContext('2d').getImageData(Math.round((u0 + u1) / 2 * c.width), Math.round((v1 + 0.03) * c.height), 1, 1).data; art.skin = `rgb(${d[0]},${d[1]},${d[2]})`; } catch { art.skin = 'rgb(251,233,222)'; }
         }
-        a.save(); a.globalAlpha = alpha;
-        for (const [u0, v0, u1, v1] of art.eyes) {
-            const ex = x + u0 * w, ey = y + v0 * h, ew = (u1 - u0) * w, eh = (v1 - v0) * h, cx = ex + ew / 2, cy = ey + eh / 2;
+        a.save(); a.globalAlpha = alpha; a.lineCap = 'round'; a.strokeStyle = 'rgba(42,26,30,0.95)';
+        for (const e of art.eyes) {
+            const [u0, v0, u1, v1] = eyeBox(e), ex = x + u0 * w, ey = y + v0 * h, ew = (u1 - u0) * w, eh = (v1 - v0) * h, cx = ex + ew / 2, cy = ey + eh / 2;
             // 眼皮从上往下盖
-            a.save(); a.beginPath(); a.ellipse(cx, cy + eh * 0.08, ew * 0.52, eh * 0.56, 0, 0, Math.PI * 2); a.clip();
+            a.save(); a.beginPath();
+            if (Array.isArray(e)) a.ellipse(cx, cy + eh * 0.08, ew * 0.52, eh * 0.56, 0, 0, Math.PI * 2);
+            else e.poly.forEach(([u, v], i) => (i ? a.lineTo : a.moveTo).call(a, x + u * w, y + v * h));
+            a.clip();
             a.fillStyle = art.skin; a.fillRect(ex - 2, ey - 2, ew + 4, (eh * 1.2 + 4) * k);
             a.restore();
             // 合上时的一道睫毛线
             if (k > 0.45) {
-                const ly = ey + eh * (0.1 + 0.62 * k);
-                a.strokeStyle = 'rgba(42,26,30,0.95)'; a.lineWidth = Math.max(1, eh * 0.09); a.lineCap = 'round';
-                a.beginPath(); a.moveTo(ex + ew * 0.04, ly - eh * 0.05); a.quadraticCurveTo(cx, ly + eh * 0.16, ex + ew * 0.96, ly - eh * 0.08); a.stroke();
+                a.beginPath();
+                if (Array.isArray(e)) {
+                    const ly = ey + eh * (0.1 + 0.62 * k);
+                    a.lineWidth = Math.max(1, eh * 0.09);
+                    a.moveTo(ex + ew * 0.04, ly - eh * 0.05); a.quadraticCurveTo(cx, ly + eh * 0.16, ex + ew * 0.96, ly - eh * 0.08);
+                } else {
+                    const [[p0, q0], [p1, q1], [p2, q2]] = e.lid;
+                    a.lineWidth = Math.max(1.2, eh * 0.16);
+                    a.moveTo(x + p0 * w, y + q0 * h); a.quadraticCurveTo(x + p1 * w, y + q1 * h, x + p2 * w, y + q2 * h);
+                }
+                a.globalAlpha = alpha * Math.min(1, (k - 0.45) * 4); a.stroke(); a.globalAlpha = alpha;
             }
         }
         a.restore();
@@ -1106,6 +1129,6 @@ void main() {
         createEngine, LOGICAL_H, PALETTE, FONTS, rgba, linear, hexRgb, font,
         clamp, lerp, smooth, ease, prog, hash, hashStr, rng, frameIdx,
         graphemes, isLatin, readable, wordsOf, fit, wrap,
-        lineArt, inkArt, lineCrop, tracePaths, revealCel, live, liveDraw, blink, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
+        lineArt, inkArt, lineCrop, tracePaths, revealCel, live, liveDraw, blink, eyesFor, silhouette, cleanAlpha, celArt, tintCanvas, hud, timecode
     });
 })(window);

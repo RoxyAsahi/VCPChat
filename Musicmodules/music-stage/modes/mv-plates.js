@@ -137,8 +137,6 @@ void main() {
         rec.box = x1 < 0 ? [0, 0, 1, 1] : [Math.max(0, (x0 - 1) / sw), Math.max(0, (y0 - 1) / sh), Math.min(1, (x1 + 2) / sw), Math.min(1, (y1 + 2) / sh)];
         return rec.box;
     };
-    // 睁眼插画里眼睛的位置（0..1）
-    const EYES = { bustFront: [[0.352, 0.412, 0.459, 0.485], [0.547, 0.412, 0.654, 0.485]] };
     const { blink } = E;
     const figure = (ctx, eng, key, fbKey, fbOpts) => {
         const il = ctx.art?.[key];
@@ -147,10 +145,7 @@ void main() {
             const opts = { crop: alphaBox(il), height: 1200, colours: 24, clean: true, lineImg: ln?.ready ? ln.img : null };
             const art = cel(eng, il, `il:${key}`, opts);
             if (art && opts.lineImg) art.lineSrc = { img: opts.lineImg, crop: opts.crop };
-            if (art && EYES[key] && !art.eyes) {
-                const c = opts.crop, X = v => (v - c[0]) / (c[2] - c[0]), Y = v => (v - c[1]) / (c[3] - c[1]);
-                art.eyes = EYES[key].map(([x0, y0, x1, y1]) => [X(x0), Y(y0), X(x1), Y(y1)]);
-            }
+            if (art && !art.eyes) art.eyes = E.eyesFor(key, opts.crop);
             return { rec: il, key: `il:${key}${opts.lineImg ? ':L' : ''}`, opts, art };
         }
         const rec = ctx.art?.maid;
