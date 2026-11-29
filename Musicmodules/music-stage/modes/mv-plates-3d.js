@@ -140,7 +140,7 @@ void main() {
                 });
                 gemMat.uniforms.uPulse.value = impact * 1.5;
                 ropeMat.uniforms.uT.value = t;
-                { const c0 = linear('#ff5a9b'), c1 = linear('#6fb8ff'); ropeMat.uniforms.uPink.value.set(...c0.map((c, j) => c + (c1[j] - c0[j]) * sweep)); } // 环边从粉慢慢转蓝
+                { const c0 = linear('#ff5a9b'), c1 = linear('#6fb8ff'); ropeMat.uniforms.uPink.value.set(...c0.map((c, j) => (c + (c1[j] - c0[j]) * sweep) * 2.2)); } // 环边从粉慢慢转蓝；原版环内侧的粉光很亮，这里加倍
                 ropeMat.uniforms.uPulse.value = impact;
                 eng.render3d(scene, camera, out);
                 // 宝石六个尖角投到屏幕上，轮流闪一下星芒（转到正对镜头的尖更亮）
