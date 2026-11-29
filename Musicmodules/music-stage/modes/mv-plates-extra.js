@@ -934,7 +934,7 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                 const sf = P.util.figure(ctx, eng, 'standFull', 'full', P.util.FULL);
                 const fig = sf.art;
                 if (fig) {
-                    const h = H * 0.5, w = h * fig.w / fig.h, x = W * 0.16, y = H - h - H * 0.035, al = prog(lt, 0, 1);
+                    const h = H * 0.5, w = h * fig.w / fig.h, x = W * 0.21, y = H - h - H * 0.05, al = prog(lt, 0, 1);
                     if (!P.util.neonFigure(a, b, eng, sf, x, y, w, h, { alpha: al, fill: 0.3, tint: '#7ef0ff', stops: [[0, '#e8fdff'], [0.6, '#7ef0ff'], [1, '#41e2ff']] })) {
                         P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.6, tint: '#7ef0ff', alpha: al });
                     }
