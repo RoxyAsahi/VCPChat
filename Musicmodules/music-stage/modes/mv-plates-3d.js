@@ -704,9 +704,17 @@ void main() {
             render(f, out) {
                 const { W, H, t, lt } = f;
                 bg.set({}).render(out);
+                // 每一句她都从右边跑进来、跑出左边，下一句再从右边切回来；镜头跟着她横移一点
+                const ls = f.shot || [], uAt = (tt) => {
+                    let s0 = f.entry.start, s1 = f.entry.end;
+                    for (let i = 0; i < ls.length; i += 1) if (ls[i].startTime - 0.25 <= tt) { s0 = ls[i].startTime - 0.25; s1 = i + 1 < ls.length ? ls[i + 1].startTime - 0.25 : f.entry.end; }
+                    return 0.93 - prog(tt, s0, Math.max(s0 + 1.5, s1), (k) => k * 0.8 + ease.inOutSine(k) * 0.2) * 0.9;
+                };
+                const u = uAt(t);
                 camera.aspect = W / H; camera.updateProjectionMatrix();
-                camera.position.set(0.6 + Math.sin(t * 0.1) * 0.3, 0.6, 8.5);
-                camera.lookAt(0.3, -0.3, 0);
+                const pan = (u - 0.5) * 1.1;
+                camera.position.set(0.6 + pan + Math.sin(t * 0.1) * 0.3, 0.6, 8.5);
+                camera.lookAt(0.3 + pan, -0.3, 0);
                 mat.uniforms.uT.value = t * 3; mat.uniforms.uPulse.value = f.audio.impact;
                 eng.render3d(scene, camera, out);
                 const [la, lb] = eng.layers;
@@ -730,8 +738,8 @@ void main() {
                     b.strokeStyle = gs; b.lineWidth = 1; b.beginPath(); b.moveTo(x - L, y); b.lineTo(x, y); b.stroke();
                 }
                 // Nova：在带子上往左跑（插画本来就朝左）
-                const u = 0.66 - prog(lt, 0, Math.max(3, f.entry.end - f.entry.start)) * 0.18;
                 const pos = along(u);
+                const sil = prog(t, f.entry.end - 1.8, f.entry.end - 0.6); // 这一镜最后，人慢慢暗成剪影
                 const fg = ctx.art?.runFull?.ready ? P.util.figure(ctx, eng, 'runFull', 'full', P.util.FULL) : null;
                 const fig = fg?.art;
                 if (fig) {
@@ -739,9 +747,10 @@ void main() {
                     const h = H * 0.34, w = h * fig.w / fig.h;
                     const bob = Math.abs(Math.sin(t * 6)) * H * 0.012;
                     const x = pos.x - w * 0.55, y = pos.y - h * 0.97 - bob;
-                    if (!P.util.neonFigure(a, b, eng, fg, x, y, w, h)) {
-                        P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.7, tint: '#ff9cc8' });
+                    if (!P.util.neonFigure(a, b, eng, fg, x, y, w, h, { alpha: 1 - sil * 0.85 })) {
+                        P.util.drawCel(a, b, fig, x, y, w, h, { glow: 0.7, tint: '#ff9cc8', alpha: 1 - sil * 0.85 });
                     }
+                    if (sil > 0) { a.save(); a.globalAlpha = sil; a.filter = 'brightness(0.06)'; a.drawImage(fig.canvas, x, y, w, h); a.restore(); }
                 }
                 // 脚下一团粉光
                 const g = b.createRadialGradient(pos.x, pos.y, 0, pos.x, pos.y, 40); g.addColorStop(0, rgba('bone', 0.9)); g.addColorStop(0.3, rgba('pink', 0.6)); g.addColorStop(1, rgba('pink', 0));
@@ -749,11 +758,11 @@ void main() {
                 // 每一步踩在带子上溅起几粒粉白火星，往后上方飞、落下、熄灭（步点跟着身体起伏：sin(6t) 过零）
                 {
                     b.save(); b.globalAlpha = 1; b.globalCompositeOperation = 'source-over'; b.filter = 'none'; b.shadowBlur = 0;
-                    const dur = Math.max(3, f.entry.end - f.entry.start), step = Math.PI / 6, n0 = Math.floor(t / step);
+                    const step = Math.PI / 6, n0 = Math.floor(t / step);
                     for (let n = n0; n > n0 - 4; n -= 1) {
                         const tc = n * step, age = t - tc, lc = lt - age;
                         if (lc < 0.3 || age > 0.9) continue;
-                        const p0 = along(0.66 - prog(lc, 0, dur) * 0.18), R = P.util.rng(n * 13 + 7);
+                        const p0 = along(uAt(tc)), R = P.util.rng(n * 13 + 7);
                         if (age < 0.18) { const fl = b.createRadialGradient(p0.x, p0.y, 0, p0.x, p0.y, 26); fl.addColorStop(0, rgba('bone', 0.7 * (1 - age / 0.18))); fl.addColorStop(1, rgba('pink', 0)); b.fillStyle = fl; b.beginPath(); b.arc(p0.x, p0.y, 26, 0, Math.PI * 2); b.fill(); }
                         for (let i = 0; i < 9; i += 1) {
                             const vx = 60 + 120 * R(), vy = -(50 + 110 * R()), q = age / 0.9;
