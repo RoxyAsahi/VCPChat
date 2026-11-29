@@ -216,29 +216,40 @@ void main() {
     P.register('scope', (ctx) => {
         const { eng } = ctx;
         const bg = new eng.Pass(`
+uniform vec4 uBox;
 void main() {
     vec2 px = fragPx();
-    vec3 col = vec3(0.012, 0.014, 0.022);
-    vec2 g = 30.0 - abs(mod(px, 60.0) - 30.0);
-    col += vec3(0.01, 0.02, 0.03) * pxLine(min(g.x, g.y), 1.0);
+    // 框外近黑；框里是一块微微发蓝的示波器屏，细网格只在屏里（原版那样一眼看得出「一台仪器」）
+    vec2 lo = uBox.xy, hi = uBox.zw;
+    float inside = step(lo.x, px.x) * step(px.x, hi.x) * step(lo.y, px.y) * step(px.y, hi.y);
+    vec3 col = vec3(0.006, 0.007, 0.011);
+    vec2 q = (px - lo) / (hi - lo);
+    vec3 scr = mix(vec3(0.011, 0.016, 0.03), vec3(0.006, 0.009, 0.017), length(q - 0.5) * 1.2);
+    vec2 g = 21.0 - abs(mod(px - lo, 42.0) - 21.0);
+    scr += vec3(0.004, 0.007, 0.011) * pxLine(min(g.x, g.y), 1.0);
+    col = mix(col, scr, inside);
+    // 屏幕边缘一圈很淡的外发光
+    vec2 dd = max(lo - px, px - hi);
+    float out_ = length(max(dd, 0.0));
+    col += vec3(0.004, 0.007, 0.012) * exp(-out_ * 0.12) * (1.0 - inside);
     gl_FragColor = vec4(col, 1.0);
-}`, {});
+}`, { uBox: { value: new eng.T.Vector4() } });
         const smooth = new Float32Array(96);
         let lastT = null;
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
-                bg.set({}).render(out);
+                const x0 = W * 0.1, x1 = W * 0.9, cy = H * 0.5, amp = H * 0.2;
+                bg.set({ uBox: [x0, cy - amp * 1.6, x1, cy + amp * 1.6] }).render(out);
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
-                const x0 = W * 0.1, x1 = W * 0.9, cy = H * 0.5, amp = H * 0.2;
                 const open = prog(lt, 0, 0.8, ease.outCubic);
                 const dur = Math.max(2, f.entry.end - f.entry.start);
                 // 段尾 1.6 秒：波形收成一条白亮的横线（原版间奏结尾那样），切到下一镜
                 const collapse = prog(lt, dur - 1.6, dur - 0.5, ease.inOutSine);
                 // 框
-                a.strokeStyle = rgba('bone', 0.25); a.lineWidth = 1;
+                a.strokeStyle = 'rgba(150,175,210,0.42)'; a.lineWidth = 1;
                 a.strokeRect(x0, cy - amp * 1.6, (x1 - x0), amp * 3.2);
                 hud.ticks(a, x0, cy + amp * 1.6, x1, 60, 5, rgba('bone', 0.25));
                 hud.rule(a, x0, cy, x1, rgba('bone', 0.12));
