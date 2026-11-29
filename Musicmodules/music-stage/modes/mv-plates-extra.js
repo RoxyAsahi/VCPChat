@@ -465,7 +465,7 @@ void main() {
     col = mix(col, vec3(0.006, 0.008, 0.02), step(hill, px.y) * step(px.y, hy));
     col += vec3(0.2, 0.32, 0.55) * exp(-pow((px.y - hy) / 1.2, 2.0)) * 0.25;
     vec2 sc = floor(px / 3.0);
-    col += vec3(0.7) * step(0.9975, hash12(sc)) * step(px.y, hill) * 0.5;
+    col += vec3(0.7) * step(0.999, hash12(sc)) * step(px.y, hill) * 0.5;
     // 一颗亮星
     float r = length(px - uStar);
     col += vec3(0.7, 0.85, 1.0) * (exp(-r * r / 18.0) * 2.0 + exp(-r / 40.0) * 0.08);
@@ -558,8 +558,18 @@ void main() {
                     if (pre) a.fillText(fitStr(a, display(pre, true), W * 0.5), x + 3, y0);
                     const text = big.map(w => display(w.text, upper)).join('');
                     const size = fit(a, text, 'display', 900, W * 0.5, H * 0.13, 30);
-                    const col = soar ? 'pink' : '#7f9cc8';
-                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba(col, soar ? 0.9 : 0.55), outline: rgba(col, 0.6), upper, pop: false });
+                    // 原版湖面的巨字是空心的（BRANCHES / SOAR 只有一圈描边），唱到的字也只是描边变亮、里面透一点
+                    const col = soar ? 'pink' : '#5f7fb4';
+                    P.util.typeWords(a, big, t, x, y0 + size * 0.95, { size, fill: rgba(col, soar ? 0.22 : 0.14), outline: rgba(col, soar ? 0.6 : 0.5), upper, pop: false });
+                    // 唱到的字再描一圈亮边（描边才是这一镜的字）
+                    let sungTo = 0;
+                    big.forEach((w) => { if (t >= w.start - 0.03) sungTo += E.graphemes(display(w.text, upper)).length; });
+                    if (sungTo) {
+                        const gs = E.graphemes(text).slice(0, sungTo).join('');
+                        a.font = font('display', size, 900); a.lineJoin = 'round';
+                        a.lineWidth = Math.max(1.2, size * 0.022); a.strokeStyle = rgba(soar ? 'pink' : '#8fb0e0', 0.9);
+                        a.strokeText(gs, x, y0 + size * 0.95);
+                    }
                     a.restore();
                 }
                 hud.label(a, `SURFACE DEPTH  ${(12 + f.audio.power * 3).toFixed(1)} M  //  MIRROR LAKE`, W * 0.965, H * 0.86, { size: 9, align: 'right', colour: rgba('bone', 0.35) });
