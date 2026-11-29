@@ -643,6 +643,25 @@ void main() {
                 a.font = font('mono', 10, 700); a.fillStyle = '#efe8da';
                 a.fillText(`CELESTIAL ATLAS  //  PLATE ${String(f.entry.index + 1).padStart(3, '0')}  //  NOVA (PINK) & VOYAGER (CYAN) CONVERGENCE`, W * 0.175, H * 0.08 + 15);
                 a.textAlign = 'right'; a.fillText('EPOCH: SNOWFALL REUNION  ·  SCALE 1 : 10^9', W * 0.955, H * 0.08 + 15); a.textAlign = 'left';
+                // 星图底子：几组小星座（墨点+细连线，开头一笔笔连上）、星名小字，亮星带十字芒
+                {
+                    const R = P.util.rng(19), NAMES = ['LYRA-7', 'VELA', 'NIX β', 'AURIGA-2', 'SERA', 'HOLLOW γ'];
+                    a.save();
+                    for (let g = 0; g < 6; g += 1) {
+                        const C = [[0.1, 0.34], [0.3, 0.22], [0.7, 0.2], [0.9, 0.6], [0.14, 0.64], [0.74, 0.74]][g], gx = W * C[0], gy = H * C[1], n = 4 + Math.floor(R() * 3), pts = [];
+                        for (let i = 0; i < n; i += 1) pts.push([gx + (R() - 0.5) * W * 0.12, gy + (R() - 0.5) * H * 0.16, 1 + R() * 1.8]);
+                        const d = clamp((lt - 0.2 - g * 0.25) / 1.4) * (n - 1);
+                        a.strokeStyle = 'rgba(38,35,44,0.28)'; a.lineWidth = 0.8; a.beginPath(); a.moveTo(pts[0][0], pts[0][1]);
+                        for (let i = 1; i <= Math.ceil(d); i += 1) { const q = Math.min(1, d - i + 1), [x0, y0] = pts[i - 1], [x1, y1] = pts[i]; a.lineTo(x0 + (x1 - x0) * q, y0 + (y1 - y0) * q); }
+                        a.stroke();
+                        pts.forEach(([x, y, r], i) => {
+                            a.fillStyle = `rgba(38,35,44,${0.55 + 0.25 * Math.sin(t * 1.3 + g + i)})`; a.beginPath(); a.arc(x, y, r, 0, Math.PI * 2); a.fill();
+                            if (r > 2.4) { a.fillRect(x - r * 3, y - 0.4, r * 6, 0.8); a.fillRect(x - 0.4, y - r * 3, 0.8, r * 6); }
+                        });
+                        a.font = font('mono', 8, 700); a.fillStyle = 'rgba(38,35,44,0.45)'; a.fillText(NAMES[g], pts[0][0] + 6, pts[0][1] + 12);
+                    }
+                    a.restore();
+                }
                 // 两条航迹：粉（Nova）和青（Voyager）从左边两头出发、交错着往右上收，盖章那一刻汇合
                 {
                     const dur = f.entry.end - f.entry.start, M = [W * 0.86, H * 0.3];
