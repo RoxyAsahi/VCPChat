@@ -211,6 +211,9 @@ void main() {
                 }
                 a.restore();
                 plateFrame(a, f, f.W, f.H, { tag: 'MEMORY RELEASE RECORD', accent: '#d23a5e', dark: false });
+                // 收镜前半秒纸面整张压暗（原版表格切走前先灰下去一拍）
+                const toCut = f.entry.end - f.t, dim = toCut < 0.7 ? 1 - Math.max(0, toCut) / 0.7 : 0;
+                if (dim > 0) { a.fillStyle = `rgba(30,28,34,${0.5 * dim})`; a.fillRect(0, 0, f.W, f.H); }
                 eng.comp(la.upload(), out);
                 return { bloom: 0.1, threshold: 1.5, halation: 0, vignette: 0.35, grain: 0.5, ca: 0.04 };
             }
