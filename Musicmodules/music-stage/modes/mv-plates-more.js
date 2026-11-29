@@ -329,23 +329,25 @@ void main() {
                 b.restore();
                 // 右边字块
                 const k2 = prog(lt, 1.2, 2.6, ease.outCubic);
-                const tx = W * 0.56, ty = H * 0.47;
+                const tx = W * 0.56, ty = H * 0.45;
+                // 字号随画面高度走（原版片尾的 Bon voyage / 曲名都比较大，不是一行小注）
+                const u = H / 720;
                 a.save(); a.globalAlpha = k2;
                 hud.label(a, '◆ 03  NOVA  ·  FINAL CONTACT', W * 0.445, H * 0.52, { size: 8, colour: rgba('cyan', 0.75) });
-                a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('gold', 1);
+                a.font = font('serif', Math.round(34 * u), 400, 'italic'); a.fillStyle = rgba('gold', 1);
                 a.fillText('Bon voyage.', tx, ty);
                 const title = String(f.track.title || '').replace(/\.[a-z0-9]{2,4}$/i, '');
                 const upper = isLatin(title);
-                a.font = font('sans', 26, 600); a.fillStyle = rgba('bone', 0.95);
-                if (!upper && 'letterSpacing' in a) a.letterSpacing = '6px';
-                a.fillText(fitStr(a, display(title, false), W * 0.32), tx, ty + 34);
+                a.font = font('sans', Math.round(32 * u), 600); a.fillStyle = rgba('bone', 0.95);
+                if (!upper && 'letterSpacing' in a) a.letterSpacing = `${Math.round(8 * u)}px`;
+                a.fillText(fitStr(a, display(title, false), W * 0.36), tx, ty + 44 * u);
                 if ('letterSpacing' in a) a.letterSpacing = '0px';
-                hud.rule(a, tx, ty + 50, tx + W * 0.3 * k2, rgba('bone', 0.22));
+                hud.rule(a, tx, ty + 64 * u, tx + W * 0.32 * k2, rgba('bone', 0.22));
                 const meta1 = [f.track.artist, f.track.album].filter(Boolean).join('  ·  ').toUpperCase().slice(0, 52) || 'VCP MUSIC VIDEO';
-                hud.label(a, meta1, tx, ty + 68, { size: 9, colour: rgba('bone', 0.4) });
-                hud.label(a, `RUNTIME ${hud.timecode(f.duration)}  ·  LINES ${f.lines?.length ?? '--'}  ·  VCP-MV`, tx, ty + 82, { size: 9, colour: rgba('bone', 0.4) });
-                a.strokeStyle = rgba('bone', 0.4); a.lineWidth = 1; a.strokeRect(tx, ty + 98, W * 0.1, 16);
-                hud.label(a, '▸  UNTIL THE SNOW RETURNS', tx + 6, ty + 109.5, { size: 8, colour: rgba('bone', 0.7) });
+                hud.label(a, meta1, tx, ty + 84 * u, { size: Math.round(10 * u), colour: rgba('bone', 0.45) });
+                hud.label(a, `RUNTIME ${hud.timecode(f.duration)}  ·  LINES ${f.lines?.length ?? '--'}  ·  VCP-MV`, tx, ty + 100 * u, { size: Math.round(10 * u), colour: rgba('bone', 0.45) });
+                a.strokeStyle = rgba('bone', 0.45); a.lineWidth = 1; a.strokeRect(tx, ty + 118 * u, Math.max(W * 0.12, 168 * u), 20 * u);
+                hud.label(a, '▸  UNTIL THE SNOW RETURNS', tx + 7 * u, ty + 131.5 * u, { size: Math.round(9 * u), colour: rgba('bone', 0.75) });
                 a.restore();
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.6 });
