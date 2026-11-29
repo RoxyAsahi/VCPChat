@@ -61,6 +61,8 @@ void main() {
                 const dur = Math.max(2, f.entry.end - f.entry.start);
                 // 段尾 1.6 秒：波形收成一条白亮的横线（原版间奏结尾那样），切到下一镜
                 const collapse = prog(lt, dur - 1.6, dur - 0.5, ease.inOutSine);
+                // 然后像老 CRT 关机：亮线从两头往中间缩成一个亮点，屏幕一起暗下去
+                const crt = prog(lt, dur - 0.55, dur - 0.12, ease.inCubic);
                 // 框
                 a.strokeStyle = 'rgba(150,175,210,0.42)'; a.lineWidth = 1;
                 a.strokeRect(x0, cy - amp * 1.6, (x1 - x0), amp * 3.2);
@@ -89,7 +91,7 @@ void main() {
                     // 没有频谱（静音或拿不到数据）时用一条缓慢呼吸的长正弦，别成一条死线
                     if (!spec.length || f.audio.power < 0.02) y += (Math.sin(u * 7 * Math.PI - t * 1.4) * 0.26 + Math.sin(u * 11.3 * Math.PI + t * 0.9 + 1.7) * 0.12 + Math.sin(u * 3.1 * Math.PI - t * 0.5) * 0.1) * (0.8 + 0.2 * Math.sin(t * 0.7));
                     y *= 1 - collapse;
-                    pts.push([x0 + (x1 - x0) * u * open, cy - y * amp * env]);
+                    pts.push([W / 2 + (x0 + (x1 - x0) * u * open - W / 2) * (1 - crt * 0.985), cy - y * amp * env]);
                 }
                 // 荧光余辉：留几帧前的波形，越旧越淡（示波器屏的拖影）
                 if (t - (trail.at || 0) > 0.07 || t < trail.at) { trail.list.unshift(pts); trail.list.length = Math.min(trail.list.length, 5); trail.at = t; }
@@ -133,6 +135,11 @@ void main() {
                 a.font = font('serif', size, 400, 'italic');
                 a.fillStyle = rgba('bone', (echo ? 0.6 : 0.75) * (line && !echo ? prog(t, line.startTime - 0.3, line.startTime + 0.3) : 1) * (1 - collapse));
                 a.fillText(q, W / 2, cy + amp * 1.6 - 22);
+                if (crt > 0) {
+                    a.fillStyle = `rgba(0,0,0,${0.8 * crt})`; a.fillRect(0, 0, W, H);
+                    const r = 10 + 50 * crt, g = b.createRadialGradient(W / 2, cy, 0, W / 2, cy, r); g.addColorStop(0, `rgba(255,255,255,${crt})`); g.addColorStop(0.25, `rgba(200,240,255,${0.6 * crt})`); g.addColorStop(1, 'rgba(120,200,255,0)');
+                    b.fillStyle = g; b.fillRect(W / 2 - r, cy - r, r * 2, r * 2);
+                }
                 P.util.plateFrame(a, f, W, H, { tag: 'HARMONIC OSCILLOSCOPE', accent: 'pink' });
                 a.textAlign = 'left';
                 eng.comp(la.upload(), out);
