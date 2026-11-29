@@ -370,7 +370,8 @@ void main() {
                 const dur = Math.max(4, f.entry.end - f.entry.start);
                 // 跟原版一样慢：先只有流星，再一笔笔描出线稿，最后才上色（前奏短就按比例压缩）
                 const draw = prog(lt, Math.min(1.6, dur * 0.12), dur * 0.58, ease.inOutSine);
-                const fill = prog(lt, dur * 0.56, dur * 0.86, ease.inOutSine);
+                // 收镜前颜色又退掉、只剩青色线稿（原版标题切走前人物先暗成剪影再回到线）
+                const fill = prog(lt, dur * 0.56, dur * 0.86, ease.inOutSine) * (1 - prog(lt, Math.max(dur * 0.88, dur - 1.5), dur - 0.45, ease.inOutSine));
                 // 等比缩放；窄一些的宽高比下右边缘不压到右侧标题栏（W*0.56 起）
                 const sc = art ? Math.min(H * 0.86 / art.h, W * 0.48 / art.w) : 0, h = art ? art.h * sc : H * 0.86, w = art ? art.w * sc : h * 0.6;
                 const x = W * 0.06, y = H * 0.1;
