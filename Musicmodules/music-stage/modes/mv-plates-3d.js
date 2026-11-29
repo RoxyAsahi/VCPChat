@@ -297,6 +297,27 @@ void main() {
                     g.addColorStop(0, rgba('bone', 1)); g.addColorStop(0.3, rgba(c, 0.9)); g.addColorStop(1, rgba(c, 0));
                     b.fillStyle = g; b.beginPath(); b.arc(px, py, 14, 0, Math.PI * 2); b.fill();
                 });
+                // 盘面上一粒粒火星螺旋着往里掉，越近越快、到视界前熄掉；两极各一道淡喷流，重拍亮一下
+                {
+                    const c0 = Math.cos(tilt), s0 = Math.sin(tilt);
+                    for (let i = 0; i < 28; i += 1) {
+                        const ph = (t * 0.09 + i * 0.6180339) % 1, rr = R * (2.3 - 1.25 * ph * ph), th = i * 2.4 + t * 0.22 + ph * ph * 5;
+                        const ex = Math.cos(th) * rr, ey = Math.sin(th) * rr * 0.2;
+                        const x = cx + c0 * ex - s0 * ey, y = cy + s0 * ex + c0 * ey;
+                        if (Math.sin(th) < 0 && Math.hypot(x - cx, y - cy) < R * 1.02) continue;
+                        b.fillStyle = rgba(i % 4 ? 'gold' : 'bone', Math.sin(ph * Math.PI) * (0.4 + 0.6 * (Math.sin(th) > 0)));
+                        b.beginPath(); b.arc(x, y, 1.6 + ph * 1.8, 0, Math.PI * 2); b.fill();
+                    }
+                    const jl = H * 0.55, ja = 0.07 + f.audio.impact * 0.18;
+                    [-1, 1].forEach((d) => {
+                        const x0 = cx - s0 * R * d, y0 = cy + c0 * R * d, x1 = cx - s0 * (R + jl) * d, y1 = cy + c0 * (R + jl) * d;
+                        const g = b.createLinearGradient(x0, y0, x1, y1);
+                        g.addColorStop(0, rgba('cyan', ja)); g.addColorStop(1, rgba('cyan', 0));
+                        b.strokeStyle = g; b.lineCap = 'round';
+                        b.lineWidth = 10; b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke();
+                        b.lineWidth = 2; b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke();
+                    });
+                }
                 // 歌词沿盘面转：前半在洞前、后半被洞挡住
                 const line = f.line;
                 if (line) {
