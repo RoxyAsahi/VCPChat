@@ -95,7 +95,8 @@ void main() { vec4 c = texture2D(tMap, vUv); gl_FragColor = vec4(c.rgb * uGain, 
                     const ww = g.measureText(sTxt).width;
                     const on = active ? sung(w, t) : (line.endTime < t ? 1 : 0);
                     g.lineWidth = 7; g.strokeStyle = 'rgba(5,6,14,0.9)'; g.strokeText(sTxt, px, y);
-                    if (on > 0) { g.fillStyle = on >= 1 ? '#7ef0ff' : `rgba(126,240,255,${0.35 + on * 0.65})`; g.fillText(sTxt, px, y); }
+                    // 原版字幕：唱到的字白芯 + 一圈青边，没唱到只剩青描边
+                    if (on > 0) { g.lineWidth = 4; g.strokeStyle = `rgba(65,226,255,${0.5 + on * 0.5})`; g.strokeText(sTxt, px, y); g.fillStyle = `rgba(246,244,250,${0.35 + on * 0.65})`; g.fillText(sTxt, px, y); }
                     else { g.lineWidth = 2; g.strokeStyle = 'rgba(126,240,255,0.7)'; g.strokeText(sTxt, px, y); }
                     px += ww;
                 });
