@@ -568,14 +568,7 @@ void main() {
                     const upper = isLatin(line.fullText);
                     // 原版雪夜那种：居中，上面一行斜体衬线小字，下面两排粗黑大字（上排骨白、下排金色，没唱到的空心）
                     let kidx = key < 0 ? 0 : key;
-                    if (!upper) {
-                        // 中文：从句尾往前取到 8 个字做两排大字（至少 4 个字），前面的做小字
-                        let n = 0, k = words.length;
-                        const len = w => [...String(w.text || '').trim()].length;
-                        while (k > 0 && n + len(words[k - 1]) <= 8) { n += len(words[k - 1]); k -= 1; }
-                        if (n < 4 && k > 0) k -= 1;
-                        kidx = k;
-                    }
+                    if (!upper) kidx = P.util.cjkTail(words);
                     const pre = words.slice(0, kidx).map(w => w.text).join('').trim();
                     const big = words.slice(kidx);
                     a.font = font('display', 100, 900);
@@ -705,7 +698,7 @@ void main() {
                     const upper = isLatin(line.fullText);
                     const words = wordsOf(line);
                     let key = keyWord(line); if (key < 0) key = words.length - 1;
-                    if (!upper) key = Math.max(key, words.length - 3);
+                    if (!upper) key = P.util.cjkTail(words);
                     const pre = words.slice(0, key).map(w => w.text).join('').trim();
                     const big = words.slice(key);
                     a.save(); a.globalAlpha = k;

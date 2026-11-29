@@ -191,6 +191,15 @@ void main() {
         return true;
     };
 
+    // 中文句子做大字的起点：从句尾往前取到 8 个字（至少 4 个字）；短句就是整句
+    const cjkTail = (words) => {
+        const len = w => [...String(w.text || '').trim()].length;
+        let n = 0, k = words.length;
+        while (k > 0 && n + len(words[k - 1]) <= 8) { n += len(words[k - 1]); k -= 1; }
+        if (n < 4 && k > 0) k -= 1;
+        return k;
+    };
+
     // 一排字按唱的进度逐字从空心变实心（没唱到的只有描边）
     const typeWords = (a, words, t, x, y, { size, family = 'display', weight = 900, fill = rgba('bone', 1), outline = rgba('bone', 0.35), align = 'left', upper = true, pop = true } = {}) => {
         a.save();
@@ -904,6 +913,6 @@ void main() {
 
     global.MusicStageMvPlates = Object.freeze({
         register, registry, get: id => registry.get(id),
-        util: Object.freeze({ cel, figure, drawCel, neonFigure, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
+        util: Object.freeze({ cel, figure, drawCel, neonFigure, cjkTail, typeWords, splitRows, rowsFit, plateFrame, starRain, drawLine, keyWord, lineIn, translationOf, display, sung, fitStr, roundRect, neon, solid, nightBg, BUST, FULL, NEON_STOPS, rng, hash, glyphs, ghostWord, expressionOf, EXPRESSIONS })
     });
 })(window);

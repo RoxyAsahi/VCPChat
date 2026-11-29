@@ -15,7 +15,7 @@
         const words = wordsOf(line);
         let key = keyWord(line);
         if (key < 0) key = 0;
-        if (!upper) key = Math.max(key, words.length - 4);
+        if (!upper) key = P.util.cjkTail(words);
         return { upper, pre: words.slice(0, key).map(w => w.text).join('').trim(), big: words.slice(key) };
     };
 
