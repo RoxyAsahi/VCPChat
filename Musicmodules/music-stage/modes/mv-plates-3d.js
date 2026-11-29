@@ -768,13 +768,14 @@ void main() {
                     const words = wordsOf(line);
                     let base = Math.round(H * 0.05);
                     a.save(); a.globalAlpha = k;
-                    let s0 = 0.02; while (s0 < 0.5 && along(s0).x < W * 0.07) s0 += 0.005;
-                    // 长句：整句沿带子排不下就缩字号，别跑出画面
-                    const chord = Math.max(1, Math.hypot(pts[120][0] - pts[0][0], pts[120][1] - pts[0][1]));
+                    // 按屏幕上的弧长排字（原来按曲线参数走，带子陡的地方字挤、缓的地方字散，第一个字还会歪出去）
+                    const cum = [0]; for (let q = 1; q <= 120; q += 1) cum.push(cum[q - 1] + Math.hypot(pts[q][0] - pts[q - 1][0], pts[q][1] - pts[q - 1][1]));
+                    const at = (L) => { let q = 1; while (q < 120 && cum[q] < L) q += 1; const r = clamp((L - cum[q - 1]) / Math.max(1e-3, cum[q] - cum[q - 1])); return { x: pts[q - 1][0] + (pts[q][0] - pts[q - 1][0]) * r, y: pts[q - 1][1] + (pts[q][1] - pts[q - 1][1]) * r }; };
+                    let L0 = 0; while (L0 < cum[120] * 0.5 && at(L0).x < W * 0.07) L0 += 4;
                     a.font = font('serif', base, 700);
-                    let gw = 0; for (const w of words) for (const g of E.graphemes(w.text)) gw += a.measureText(g).width;
-                    const need = gw * 1.02 / chord * 1.12 + 0.04;
-                    if (need > 0.96 - s0) base = Math.max(14, Math.floor(base * (0.96 - s0) / need));
+                    let gw = 0; for (const w of words) for (const g of E.graphemes(w.text)) gw += a.measureText(g).width * 1.02;
+                    const room = cum[120] * 0.94 - L0;
+                    if (gw * 1.12 > room) base = Math.max(14, Math.floor(base * room / (gw * 1.12)));
                     // 原版那样：正在唱的词粉色放大，唱过的回到亮白，没唱的灰
                     words.forEach((w) => {
                         const on = sungNow(w, t);
@@ -783,12 +784,13 @@ void main() {
                         a.font = font('serif', size, 700);
                         for (const gch of E.graphemes(w.text)) {
                             const cw = a.measureText(gch).width;
-                            const p = along(s0);
-                            const nx = -Math.sin(p.ang), ny = Math.cos(p.ang);
-                            a.save(); a.translate(p.x + nx * H * 0.07, p.y + ny * H * 0.07); a.rotate(p.ang);
+                            // 字的朝向取这个字左右两端连线，比取一个点的切线稳
+                            const pa = at(L0), pb = at(L0 + cw), ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
+                            const nx = -Math.sin(ang), ny = Math.cos(ang);
+                            a.save(); a.translate(pa.x + nx * H * 0.07, pa.y + ny * H * 0.07); a.rotate(ang);
                             a.fillStyle = hot > 0.05 ? rgba('pink', 0.5 + 0.5 * hot) : rgba('bone', on > 0 ? 0.85 : 0.3);
                             a.fillText(gch, 0, 0); a.restore();
-                            s0 += cw / Math.max(1, Math.hypot(pts[120][0] - pts[0][0], pts[120][1] - pts[0][1])) * 1.02;
+                            L0 += cw * 1.02;
                         }
                     });
                     a.restore();
