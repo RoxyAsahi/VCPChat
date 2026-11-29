@@ -368,14 +368,16 @@ void main() {
                     const fh = H * (soar ? 0.5 : 0.38), fw = fh * art.w / art.h;
                     const lift = soar ? H * 0.06 + Math.sin(t * 0.9) * 8 + (1 - prog(lt, 0, 2.5, ease.outCubic)) * H * 0.1 : 0;
                     const fx = cx - fw / 2, top = fy - fh - lift;
+                    // 飞起这一句快结束时，人从脚往上化成粉色光点飘散（原版湖面镜头的收尾）
+                    const ds = soar ? prog(t, f.entry.end - 1.3, f.entry.end - 0.3, ease.inOutSine) : 0;
                     if (soar) {
                         // 腰间光环：后半在人物后面，前半在前面
                         const ry = top + fh * 0.5, rr = fw * 0.95;
-                        b.strokeStyle = rgba('cyan', 0.85); b.lineWidth = 2;
+                        b.strokeStyle = rgba('cyan', 0.85 * (1 - ds)); b.lineWidth = 2;
                         b.beginPath(); b.ellipse(cx, ry, rr, rr * 0.2, 0, Math.PI, Math.PI * 2); b.stroke();
                     }
                     // 倒影
-                    a.save(); a.globalAlpha = soar ? 0.12 : 0.22;
+                    a.save(); a.globalAlpha = (soar ? 0.12 : 0.22) * (1 - ds);
                     const slices = 40, rh = fh * 0.6;
                     for (let i = 0; i < slices; i += 1) {
                         const sy = art.canvas.height * (1 - (i + 1) / slices), sh = art.canvas.height / slices;
@@ -386,12 +388,29 @@ void main() {
                     }
                     a.restore();
                     const fa = prog(lt, 0, 0.8);
-                    if (!P.util.neonFigure(a, b, eng, fig, fx, top, fw, fh, { alpha: fa, fill: 0.32, tint: soar ? '#ff9cc8' : '#9fe8ff' })) {
+                    if (ds > 0) { const cy0 = top + fh * (1 - ds) + 2; for (const g of [a, b]) { g.save(); g.beginPath(); g.rect(0, 0, W, cy0); g.clip(); } }
+                    if (ds < 1 && !P.util.neonFigure(a, b, eng, fig, fx, top, fw, fh, { alpha: fa, fill: 0.32, tint: soar ? '#ff9cc8' : '#9fe8ff' })) {
                         P.util.drawCel(a, b, art, fx, top, fw, fh, { glow: 0.6, tint: soar ? '#ff9cc8' : '#9fe8ff', alpha: fa });
+                    }
+                    if (ds > 0) {
+                        a.restore(); b.restore();
+                        if (!art.dust) { // 只在人物不透明处取点，取一次
+                            const c = art.canvas, g = c.getContext('2d'), d = g.getImageData(0, 0, c.width, c.height).data, pts = [];
+                            for (let n = 0; n < 8000 && pts.length < 1100; n += 1) { const u = Math.random(), v = Math.random(); if (d[((v * c.height | 0) * c.width + (u * c.width | 0)) * 4 + 3] > 140) pts.push([u, v, Math.random(), Math.random()]); }
+                            art.dust = pts;
+                        }
+                        const cut = 1 - ds;
+                        b.strokeStyle = `rgba(255,170,215,${0.7 * (1 - ds)})`; b.lineWidth = 1.5; b.beginPath(); b.moveTo(fx + fw * 0.1, top + fh * cut); b.lineTo(fx + fw * 0.9, top + fh * cut); b.stroke();
+                        art.dust.forEach(([u, v, r1, r2]) => {
+                            const q = clamp((v - cut) / 0.3); if (q <= 0 || q >= 1) return;
+                            const x = fx + u * fw + (r1 - 0.5) * W * 0.1 * q + Math.sin(t * 3 + r2 * 9) * 4 * q, y = top + v * fh - H * (0.06 + r2 * 0.14) * q;
+                            const al = Math.min(1, (1 - q) * (0.7 + r1 * 0.6)), sz = 1.4 + r2 * 2.4;
+                            b.fillStyle = r1 > 0.8 ? `rgba(160,235,255,${al})` : `rgba(255,${150 + r2 * 80 | 0},210,${al})`; b.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+                        });
                     }
                     if (soar) {
                         const ry = top + fh * 0.5, rr = fw * 0.95;
-                        b.strokeStyle = rgba('cyan', 0.95); b.lineWidth = 2.5;
+                        b.strokeStyle = rgba('cyan', 0.95 * (1 - ds)); b.lineWidth = 2.5;
                         b.beginPath(); b.ellipse(cx, ry, rr, rr * 0.2, 0, 0, Math.PI); b.stroke();
                     }
                 }
