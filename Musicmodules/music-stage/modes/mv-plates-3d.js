@@ -151,12 +151,16 @@ void main() {
                 a.fillStyle = rgba('pink', 0.95); a.fillRect(bx, by - 16, bw * 0.38, 12);
                 a.font = font('mono', 9, 700); a.fillStyle = '#16060c'; a.fillText('SPECIMEN  ·  ' + (v + 1), bx + 5, by - 6.5);
                 a.strokeStyle = rgba('bone', 0.55); a.lineWidth = 1; a.strokeRect(bx, by, bw, bh);
-                const chibi = ctx.chibi?.(P.util.expressionOf(f.line));
-                if (chibi?.ready && v === 1) {
+                // 镜头后半：框里换成粉底的 Nova 半身（原版这里从笑脸换成人物特写）
+                const portrait = lt > Math.max(1.5, (f.entry.end - f.entry.start) * 0.5) ? P.util.figure(ctx, eng, 'bustFront', 'bust', P.util.BUST).art : null;
+                if (portrait) {
+                    const pk = prog(lt, Math.max(1.5, (f.entry.end - f.entry.start) * 0.5), Math.max(1.5, (f.entry.end - f.entry.start) * 0.5) + 0.25);
                     a.save(); a.beginPath(); a.rect(bx + 1, by + 1, bw - 2, bh - 2); a.clip();
-                    a.fillStyle = rgba('pink', 0.85); a.fillRect(bx, by, bw, bh);
-                    const s = bh * 1.1; a.drawImage(chibi.img, bx + bw / 2 - s / 2, by + bh * 0.02, s, s);
+                    a.globalAlpha = pk; a.fillStyle = rgba('pink', 0.9); a.fillRect(bx, by, bw, bh);
+                    const ph = bh * 1.25, pw = ph * portrait.w / portrait.h;
+                    a.drawImage(portrait.canvas, bx + bw * 0.62 - pw / 2, by + bh * 0.04, pw, ph);
                     a.restore();
+                    a.strokeStyle = rgba('bone', 0.8); a.lineWidth = 1; a.strokeRect(bx, by, bw, bh);
                 } else {
                     const cx = bx + bw / 2, cy = by + bh / 2, r = bh * 0.3;
                     a.strokeStyle = rgba('bone', 0.9); a.lineWidth = 2;
