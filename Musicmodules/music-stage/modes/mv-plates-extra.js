@@ -52,7 +52,7 @@ void main() { vec4 c = texture2D(tMap, vUv); c.rgb = srgbDecode(c.rgb); gl_FragC
             const key0 = ILL[(line?.index ?? slot) % ILL.length];
             const fig = ctx.art?.[key0]?.ready ? P.util.figure(ctx, eng, key0, 'bust', P.util.BUST) : P.util.figure(ctx, eng, 'bustSide', 'bust', P.util.BUST);
             const art = fig.art;
-            const sungKey = active ? Math.round(t * 30) : (line && line.endTime < t ? -2 : -1);
+            const sungKey = active && line ? wordsOf(line).map(w => Math.round(sung(w, t) * 6)).join('') : (line && line.endTime < t ? -2 : -1); // 只在字的亮度档变了才重画、重传贴图
             const key = `${line?.index}|${key0}|${art ? 1 : 0}|${sungKey}|${slot}`;
             if (card.key === key) return;
             card.key = key;
