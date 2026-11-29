@@ -73,6 +73,14 @@ void main() {
                 a.strokeStyle = INK; a.lineWidth = 2; a.strokeRect(0, -18, 110, 30);
                 a.font = font('display', 16, 900); a.fillStyle = INK; a.fillText('LOGGED', 14, 3);
                 a.font = font('mono', 7, 600); a.fillText(`NO. ${String(f.entry.index + 1).padStart(3, '0')}  CERTIFIED`, 18, 10); a.restore();
+                // 纸上的小物件：夹在表头上的回形针、角落一圈淡淡的咖啡杯印
+                a.save(); a.translate(x1 - W * 0.3, y0 - 6); a.rotate(0.12);
+                a.strokeStyle = 'rgba(120,124,136,0.95)'; a.lineWidth = 2.2; a.lineCap = 'round';
+                a.beginPath(); a.moveTo(4, 12); a.lineTo(4, 30); a.arc(7, 30, 3, Math.PI, 0, true); a.lineTo(10, 6); a.arc(5, 6, 5, 0, -Math.PI, true); a.lineTo(0, 36); a.arc(6, 36, 6, Math.PI, 0, true); a.lineTo(12, 16); a.stroke();
+                a.strokeStyle = 'rgba(255,255,255,0.55)'; a.lineWidth = 0.7; a.beginPath(); a.moveTo(-0.8, 8); a.lineTo(-0.8, 34); a.stroke(); a.restore();
+                a.save(); a.translate(W * 0.34, H * 0.85);
+                for (let i = 0; i < 3; i += 1) { a.strokeStyle = `rgba(120,78,40,${0.07 - i * 0.02})`; a.lineWidth = 3 - i; a.beginPath(); a.arc(i * 0.8, i * 0.5, 40 - i * 2.5, 0.3 + i, 0.3 + i + Math.PI * (1.6 - i * 0.3)); a.stroke(); }
+                a.restore();
                 // 表头下的三栏小字
                 const meta = [['ISSUED BY', 'DEPT. OF STARLIGHT DEPARTURES'], ['REF. CODE', `NVA-${String(f.entry.index).padStart(3, '0')}/${(f.track.title || 'X').length}`], ['SEASON', 'LAST WINTER']];
                 meta.forEach(([k, v], i) => {
