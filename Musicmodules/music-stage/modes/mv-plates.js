@@ -152,8 +152,23 @@ void main() {
         return { rec, key: fbKey, opts: fbOpts, art: cel(eng, rec, fbKey, fbOpts) };
     };
     // 画平涂人物：外发光（模糊同形）先垫在人物后面，人物本身不加亮，颜色保持平涂原样
+    // 半身像：底边一整排是实的，画面里会露出一道硬切。第一次画时把底下 8% 往透明淡掉（同形和发光一起）
+    const fadeBust = (art) => {
+        art.fadeChecked = true;
+        const c = art.canvas; if (!c?.getContext) return;
+        const cg = c.getContext('2d'), W0 = c.width, H0 = c.height, band = Math.round(H0 * 0.06), px = cg.getImageData(0, H0 - band, W0, band).data;
+        let base = -1; // 从下往上找第一排「实」的：底下可能留了几排透明边
+        for (let r = band - 1; r >= 0 && base < 0; r -= 1) { let n = 0; for (let i = r * W0 * 4 + 3, e = i + W0 * 4; i < e; i += 4) if (px[i] > 128) n += 1; if (n > W0 * 0.15) base = H0 - band + r + 1; }
+        if (base < 0) return;
+        const cut = (g, top, fh, wd) => { const gr = g.createLinearGradient(0, top, 0, top + fh); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,1)'); g.save(); g.globalCompositeOperation = 'destination-out'; g.fillStyle = gr; g.fillRect(0, top, wd, fh); g.fillStyle = '#000'; g.fillRect(0, top + fh, wd, 1e4); g.restore(); };
+        const fh = Math.max(4, Math.round(H0 * 0.08));
+        cut(cg, base - fh, fh, W0);
+        if (art.glow?.getContext) cut(art.glow.getContext('2d'), (base - fh) * art.glow.height / H0, fh * art.glow.height / H0, art.glow.width);
+        if (art.halo?.getContext) { const sc = art.halo.height / (H0 + (art.pad || 0) * 2); cut(art.halo.getContext('2d'), ((art.pad || 0) + base - fh * 1.6) * sc, fh * 1.6 * sc, art.halo.width); }
+    };
     const drawCel = (a, b, art, x, y, w, h, { glow = 0.5, alpha = 1, tint = '#ffd2e4', sway = 1 } = {}) => {
         if (!art) return;
+        if (!art.fadeChecked) fadeBust(art);
         const rv = E.live.reveal;
         if (rv && rv.fill < 1 && !rv.busy && b) {
             rv.busy = true;
