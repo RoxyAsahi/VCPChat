@@ -894,6 +894,7 @@ void main() {
                     a.save(); a.beginPath(); a.rect(x0 + 10, yD + 8, 220 * sk, 50); a.clip();
                     a.font = font('serif', 34, 400, 'italic'); a.fillStyle = INK; a.fillText('Nova', x0 + 20, yD + 44);
                     a.restore();
+                    if (sk < 0.4) { a.fillStyle = 'rgba(210,58,94,.9)'; a.beginPath(); a.arc(x0 + 10 + 220 * sk, yD + 34 + Math.sin(lt * 40) * 5, 2.5, 0, 7); a.fill(); } // 笔尖
                 }
                 hud.rule(a, x0, yD + 52, x0 + (x1 - x0) * 0.3, 'rgba(30,30,40,0.45)');
                 a.font = font('mono', 8, 500); a.fillStyle = FAINT; a.fillText('SIGN HERE  ·  VOYAGER ID / NOVA', x0, yD + 66);
