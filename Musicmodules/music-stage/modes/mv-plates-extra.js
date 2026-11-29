@@ -602,30 +602,38 @@ void main() {
         float n = fbm(q);
         float m = fbm(q * 2.3 + vec2(n * 1.2, 0.0));
         float n2 = fbm(q + vec2(0.0, 0.05));
-        float ridge = smoothstep(0.3, 0.8, n * 0.65 + m * 0.45);
+        // 原版云海是平灰底上稀疏的小云头，不是满屏条纹
+        float ridge = smoothstep(0.48, 0.86, n * 0.65 + m * 0.45);
         // 朝光的一面亮：用沿视线方向的差分当坡度
         float slope = clamp((n - n2) * 14.0, -1.0, 1.0);
         ridge = clamp(ridge * (0.75 + 0.5 * slope), 0.0, 1.0);
         float dist = clamp((px.y - hy) / (Hh - hy), 0.0, 1.0);
-        vec3 lo = vec3(0.03, 0.03, 0.035), hi = vec3(0.32, 0.32, 0.34);
+        vec3 lo = mix(vec3(0.125, 0.125, 0.13), vec3(0.02, 0.02, 0.026), uDark), hi = vec3(0.34, 0.34, 0.36);
+        float under = smoothstep(0.0, 0.6, -slope) * smoothstep(0.3, 0.6, n * 0.65 + m * 0.45);
         col = mix(lo, hi, ridge * (0.45 + 0.55 * (1.0 - dist)));
+        col *= 1.0 - under * 0.45;
         col = mix(col, vec3(0.13, 0.13, 0.14), exp(-(px.y - hy) / 40.0) * 0.8);
-        col *= 1.0 - uDark * dist * 0.6;
+        col *= 1.0 - uDark * (0.35 + dist * 0.5);
+    } else {
+        col *= 1.0 - uDark * 0.55;
     }
     // 星：核 + 光晕 + 水平拉丝
     vec2 d = px - uStar;
     float r = length(d);
-    vec3 starCol = vec3(1.0, 0.86, 0.95);
-    col += starCol * (exp(-r * r / (40.0 * uFlare)) * 6.0 + exp(-r / (60.0 * uFlare)) * 0.5 + exp(-r / 260.0) * 0.12);
-    col += starCol * exp(-abs(d.y) / 2.0) * exp(-abs(d.x) / (260.0 * uFlare)) * 1.2;
-    col += starCol * exp(-abs(d.x) / 2.5) * exp(-abs(d.y) / (90.0 * uFlare)) * 0.6;
+    // 原版的星是一团粉白的菱形柔光，十字芒很短
+    vec3 starCol = vec3(1.0, 0.82, 0.94);
+    float dm = abs(d.x) * 0.8 + abs(d.y) * 1.1;
+    col += starCol * (exp(-r * r / (40.0 * uFlare)) * 6.0 + exp(-dm / (34.0 * uFlare)) * 0.9 + exp(-r / 200.0) * 0.1 * (1.0 - uDark));
+    col += vec3(0.9, 0.5, 0.75) * exp(-dm / (90.0 * uFlare)) * 0.32;
+    col += starCol * exp(-abs(d.y) / 2.0) * exp(-abs(d.x) / (110.0 * uFlare)) * 0.9;
+    col += starCol * exp(-abs(d.x) / 2.5) * exp(-abs(d.y) / (55.0 * uFlare)) * 0.5;
     gl_FragColor = vec4(col, 1.0);
 }`, { uT: { value: 0 }, uHorizon: { value: 300 }, uStar: { value: new eng.T.Vector2() }, uFlare: { value: 1 }, uDark: { value: 0 } });
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
                 const v = f.entry.variant;
-                const star = [W * 0.5, H * (v === 1 ? 0.5 : 0.56)];
+                const star = [W * 0.5, H * (v === 1 ? 0.56 : 0.64)];
                 const flare = 0.8 + f.audio.impact * 0.8 + Math.sin(t * 1.7) * 0.08 + prog(lt, 0, 0.6) * 0.2;
                 bg.set({ uT: t, uHorizon: H * (v === 1 ? 0.28 : 0.2), uStar: star, uFlare: flare, uDark: v === 1 ? 0.6 : 0 }).render(out);
                 const [la, lb] = eng.layers;
@@ -656,7 +664,7 @@ void main() {
                 P.util.plateFrame(a, f, W, H, { tag: 'STARRY OCEAN', accent: 'pink' });
                 eng.comp(la.upload(), out);
                 eng.comp(lb.upload(), out, { mode: 'add', gain: 1.3 });
-                return { bloom: 0.8, halation: 0.05, vignette: 0.5, threshold: 0.9, grain: 0.6 };
+                return { bloom: v === 1 ? 0.55 : 0.8, halation: 0.05, vignette: v === 1 ? 0.75 : 0.5, threshold: 0.9, grain: 0.6 };
             }
         };
     });
