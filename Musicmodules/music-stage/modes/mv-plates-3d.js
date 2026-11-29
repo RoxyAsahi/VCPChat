@@ -531,8 +531,8 @@ void main() {
         return {
             render(f, out) {
                 const { W, H, t, lt } = f;
-                // 够长的纯片尾：后半段换成暗底片尾卡（前一镜先淡到黑）
-                const dur = f.entry.end - f.entry.start, sw = dur * 0.45;
+                // 够长的纯片尾：原版信纸之后直接是暗底片尾卡，不再先放一张城景字卡
+                const dur = f.entry.end - f.entry.start, sw = 0;
                 if (!f.line && dur >= 14 && P.get('endcard')) {
                     if (lt >= sw) { card = card || P.get('endcard')(ctx); return card.render({ ...f, lt: lt - sw }, out); }
                 }
