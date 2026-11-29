@@ -75,6 +75,9 @@ void main() {
                 const [la, lb] = eng.layers;
                 const a = la.clear();
                 const b = lb.clear();
+                // 开镜是一片灰白雾，两秒内沉回夜色（原版 STARRY OCEAN 进场先亮后暗）
+                const haze = v === 1 ? 0 : 1 - prog(lt, 0.15, 2.2, ease.inOutSine);
+                if (haze > 0.01) { a.fillStyle = `rgba(214,212,218,${0.62 * haze})`; a.fillRect(0, 0, W, H); }
                 // 远处几颗青白小光球
                 DOTS.forEach((d, i) => {
                     const tw = 0.7 + 0.3 * Math.sin(t * (2.3 + i) + i * 4);
