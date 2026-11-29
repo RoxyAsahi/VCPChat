@@ -652,7 +652,8 @@ void main() {
                         hud.label(a, nxt ? 'NOW FLYING  ·  NEXT  ' + nxt : 'NOW FLYING', x + 3, y0 - size * 0.95, { size: 11, colour: rgba('bone', 0.6) });
                         rs.forEach((r, i) => typeWords(a, r, t, x, y0 + i * size * 1.02, { size, fill: rgba(i ? 'cyan' : 'bone', 1), outline: i ? 'rgba(65,226,255,0.35)' : 'rgba(235,232,240,0.3)', upper }));
                     } else {
-                        // 原版 STARLIGHT / LONELY ROADS 镜：左边一行等宽小字领起，下面两排粗大字（上排骨白、下排粉），没唱到的只剩描边
+                        // 原版 STARRY OCEAN 镜：中间一颗大星芒，左下一行等宽小字领起、下面两排粗大字（唱到实心白，没唱到只剩描边）
+                        // （左上两排白/粉那种留给星光云海 starroad，免得两镜连着一个样）
                         const all = wordsOf(line);
                         let k0 = upper ? Math.max(0, all.length - 3) : cjkTail(all);
                         if (upper && all.length <= 4) k0 = 0;
@@ -664,12 +665,12 @@ void main() {
                         let acc = 0, cut = big.length;
                         for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot * 0.45) { cut = i; break; } }
                         const rs = [big.slice(0, cut), big.slice(cut)].filter(r => r.length);
-                        const size = rowsFit(a, rs, W * 0.6, H * 0.15, 'display', upper);
-                        const x = W * 0.07, y0 = H * 0.36 + size * 0.8;
+                        const size = rowsFit(a, rs, W * 0.62, H * 0.12, 'display', upper);
+                        const x = W * 0.06, y0 = H * 0.84 - (rs.length - 1) * size * 1.04;
                         if (pre) hud.label(a, display(pre, true).slice(0, 48), x + 3, y0 - size * 0.98, { size: 13, colour: rgba('bone', 0.75) });
-                        rs.forEach((r, i) => typeWords(a, r, t, x, y0 + i * size * 1.04, { size, fill: rgba(i ? 'pink' : 'bone', 1), outline: i ? 'rgba(255,111,174,0.4)' : 'rgba(235,232,240,0.32)', upper }));
-                        // 右上一颗粉白星芒，跟着重拍亮一下
-                        const fx = W * 0.62, fy = H * 0.3, fr = H * (0.16 + 0.1 * impact + 0.02 * Math.sin(t * 2));
+                        rs.forEach((r, i) => typeWords(a, r, t, x, y0 + i * size * 1.04, { size, fill: rgba('bone', 1), outline: 'rgba(235,232,240,0.34)', upper }));
+                        // 画面中间一颗粉白大星芒，跟着重拍亮一下
+                        const fx = W * 0.5, fy = H * 0.4, fr = H * (0.2 + 0.1 * impact + 0.02 * Math.sin(t * 2));
                         const fg = b.createRadialGradient(fx, fy, 0, fx, fy, fr);
                         fg.addColorStop(0, 'rgba(255,255,255,0.95)'); fg.addColorStop(0.18, rgba('pink', 0.55)); fg.addColorStop(1, rgba('pink', 0));
                         b.fillStyle = fg; b.fillRect(fx - fr, fy - fr, fr * 2, fr * 2);
@@ -686,7 +687,7 @@ void main() {
                     a.fillText(fitStr(a, sub, W * 0.7), W / 2, H * 0.8);
                     const tr = translationOf(line);
                     if (tr && poster) { a.textAlign = 'left'; a.font = font('sans', 16, 500); a.fillStyle = rgba('bone', 0.5); a.fillText(fitStr(a, tr, W * 0.5), W * 0.055, H * 0.72); }
-                    else if (tr) { a.font = font('sans', 18, 500); a.fillStyle = rgba('bone', 0.4); a.fillText(fitStr(a, tr, W * 0.7), W / 2, H * 0.8 + 28); }
+                    else if (tr) { a.textAlign = grey ? 'center' : 'left'; a.font = font('sans', 16, 500); a.fillStyle = rgba('bone', 0.45); a.fillText(fitStr(a, tr, W * 0.6), grey ? W / 2 : W * 0.065, grey ? H * 0.8 + 28 : H * 0.92); }
                     a.restore();
                     const lp = clamp((t - line.startTime) / Math.max(0.3, line.endTime - line.startTime));
                     if (!poster && grey) {
