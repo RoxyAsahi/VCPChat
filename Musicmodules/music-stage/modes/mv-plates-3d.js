@@ -485,8 +485,14 @@ void main() { vec2 d = vUv - 0.5; gl_FragColor = vec4(uCol * (1.0 - dot(d, d) * 
                     const run = P.util.figure(ctx, eng, 'runFull', 'full', P.util.FULL).art;
                     if (run) {
                         const h = H * 0.42, w = h * run.w / run.h;
-                        const bob = Math.abs(Math.sin(t * 5.2)) * H * 0.012;
-                        P.util.drawCel(a, null, run, W * 0.14 - (1 - k) * 80, H * 0.93 - h - bob, w, h, { glow: 0.6, tint: '#9fe8ff', alpha: k });
+                        const bob = Math.abs(Math.sin(t * 5.2)) * H * 0.012, rx = W * 0.14 - (1 - k) * 80, ry = H * 0.93 - h - bob;
+                        // 跑动残影：身后两道发光的淡影（叠加层），带一点青光
+                        [[0.16, 0.3], [0.32, 0.12]].forEach(([dx, al]) => {
+                            b.globalAlpha = al * k; b.drawImage(run.canvas, rx + w * dx, ry + H * 0.005, w, h);
+                            if (run.tinted) { const p = run.pad * w / run.w; b.globalAlpha = al * k * 1.5; b.drawImage(run.tinted, rx + w * dx - p, ry - p, w + p * 2, h + p * 2); }
+                        });
+                        b.globalAlpha = 1;
+                        P.util.drawCel(a, null, run, rx, ry, w, h, { glow: 0.6, tint: '#9fe8ff', alpha: k });
                     }
                 }
                 P.util.plateFrame(a, f, W, H, { tag: 'TRANSIT CORRIDOR', accent: 'cyan' });
