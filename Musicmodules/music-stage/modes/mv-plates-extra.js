@@ -314,7 +314,7 @@ void main() {
                 a.strokeStyle = rgba('cyan', 0.08); a.lineWidth = 1;
                 for (let gx = 1; gx < 8; gx += 1) { const xx = x0 + (x1 - x0) * gx / 8; a.beginPath(); a.moveTo(xx, cy - amp * 1.6); a.lineTo(xx, cy + amp * 1.6); a.stroke(); }
                 for (let gy = 1; gy < 4; gy += 1) { const yy = cy - amp * 1.6 + amp * 3.2 * gy / 4; a.beginPath(); a.moveTo(x0, yy); a.lineTo(x1, yy); a.stroke(); }
-                hud.label(a, `CH1: NOVA (PINK)  ·  CH2: VOICE (CYAN)  ·  10ms/DIV  ·  ${(40 + f.audio.power * 20).toFixed(0)}mV`, Math.max(x0, 212), cy - amp * 1.6 - 14, { size: 10, colour: rgba('cyan', 0.75) });
+                hud.label(a, `CH1: NOVA (PINK)  ·  CH2: VOICE (CYAN)  ·  10ms/DIV  ·  ${(40 + f.audio.power * 20).toFixed(0)}mV`, Math.max(x0, W * 0.17), cy - amp * 1.6 - 14, { size: 10, colour: rgba('cyan', 0.75) });
                 hud.label(a, `${f.entry.kind === 'interlude' ? 'INTERLUDE' : String(f.entry.kind).toUpperCase()}  ·  ${hud.timecode(t)}  ·  F 9.9Hz`, x1, cy - amp * 1.6 - 14, { size: 10, align: 'right', colour: rgba('bone', 0.5) });
                 // 框内底部一行衬线斜体引文
                 let line = f.line;
