@@ -632,15 +632,24 @@ void main() {
                     const [x0, y0] = proj(at(u0, 0, p0), W, H), [x1, y1] = proj(at(u1, 0, p1), W, H);
                     b.strokeStyle = rgba('pink', 0.9 * (1 - i / 40)); b.beginPath(); b.moveTo(x0, y0); b.lineTo(x1, y1); b.stroke();
                 }
-                const [hx, hy] = proj(at(run, 0, p0), W, H);
-                const g = b.createRadialGradient(hx, hy, 0, hx, hy, 16); g.addColorStop(0, rgba('bone', 1)); g.addColorStop(0.35, rgba('pink', 0.9)); g.addColorStop(1, rgba('pink', 0));
-                b.fillStyle = g; b.beginPath(); b.arc(hx, hy, 16, 0, Math.PI * 2); b.fill();
+                // 光球：白芯 + 一大圈软光（原版带上的光点是会晕开的亮球，不是小点）；另有一颗青白的反向跑
+                const orb = (u, c, r) => {
+                    const [hx, hy, hz] = proj(at(u, 0, p0), W, H);
+                    if (hz > 1) return;
+                    const g = b.createRadialGradient(hx, hy, 0, hx, hy, r);
+                    g.addColorStop(0, rgba('bone', 1)); g.addColorStop(0.12, rgba('bone', 0.95)); g.addColorStop(0.3, rgba(c, 0.55)); g.addColorStop(1, rgba(c, 0));
+                    b.fillStyle = g; b.beginPath(); b.arc(hx, hy, r, 0, Math.PI * 2); b.fill();
+                };
+                orb(run, 'pink', 44 + 14 * f.audio.impact);
+                orb(-t * 0.22 + 2.1, 'cyan', 30);
                 const show = prog(lt, 0.3, 1.5);
                 NODES.forEach(([c, en, zh], i) => {
                     const u = i / NODES.length * Math.PI * 2 + 0.4;
                     const [x, y, z] = proj(at(u, (i % 2 ? 1 : -1) * HW, p0), W, H);
                     if (z > 1) return;
                     a.save(); a.globalAlpha = show;
+                    const ng = b.createRadialGradient(x, y, 0, x, y, 24); ng.addColorStop(0, rgba(c, 0.4 * show)); ng.addColorStop(1, rgba(c, 0));
+                    b.fillStyle = ng; b.fillRect(x - 24, y - 24, 48, 48);
                     a.strokeStyle = rgba(c, 0.9); a.lineWidth = 1.5; a.beginPath(); a.arc(x, y, 6, 0, Math.PI * 2); a.stroke();
                     a.fillStyle = rgba(c, 0.9); a.beginPath(); a.arc(x, y, 2.2, 0, Math.PI * 2); a.fill();
                     const lx = x + (x > W / 2 ? 18 : -18), al = x > W / 2 ? 'left' : 'right';
