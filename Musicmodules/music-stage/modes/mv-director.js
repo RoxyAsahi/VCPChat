@@ -65,6 +65,7 @@
     const LEAD = 0.35;         // 镜头比第一句早切进来一点
     const MAX_SHOT = 14;
     const INTERLUDE_SHOT = 12; // 纯音乐段一镜大约这么长
+    const INTRO_KEEP = 16;     // 前奏再长，片头卡也只占这么久
     const OUTRO_KEEP = 36;     // 歌词唱完后片尾（信纸+片尾卡）最多占这么久       // 一个镜头最长（秒），太长就拆
 
     const sectionsOf = (lines, duration) => {
@@ -166,7 +167,14 @@
         };
 
         const firstStart = sections.length ? lines[sections[0].lines[0]].startTime : duration;
-        push({ plate: INTRO, start: 0, end: Math.max(0.5, firstStart - LEAD), kind: 'intro', section: -1, lines: [], variant: 0, flash: false });
+        // 前奏很长：片头卡只占开头 INTRO_KEEP 秒，剩下的放间奏镜头，别一张字卡挂半分钟
+        let introEnd = Math.max(0.5, firstStart - LEAD);
+        // 整首没歌词（纯音乐）：最后也留出信纸和片尾卡
+        if (!sections.length && duration > INTRO_KEEP + INTERLUDE_SHOT + OUTRO_KEEP) introEnd = duration - OUTRO_KEEP;
+        if (introEnd > INTRO_KEEP + INTERLUDE_SHOT) {
+            push({ plate: INTRO, start: 0, end: INTRO_KEEP, kind: 'intro', section: -1, lines: [], variant: 0, flash: false });
+            fillInterlude(INTRO_KEEP, introEnd, -1);
+        } else push({ plate: INTRO, start: 0, end: introEnd, kind: 'intro', section: -1, lines: [], variant: 0, flash: false });
 
         sections.forEach((s, si) => {
             const isLast = si === sections.length - 1;
