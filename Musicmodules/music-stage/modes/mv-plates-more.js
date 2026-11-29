@@ -307,6 +307,14 @@ void main() {
                 const a = la.clear();
                 const b = lb.clear();
                 const kIn = prog(lt, 0, 1.4, ease.outCubic);
+                // 片尾慢慢下的雪：小点为主，偶尔一片近处的失焦大雪花
+                const SR = P.util.rng(613);
+                for (let i = 0; i < 48; i += 1) {
+                    const near = i >= 44, sp = near ? 0.06 + 0.03 * SR() : 0.018 + 0.025 * SR(), x0 = SR(), ph = SR(), r = near ? 8 + 8 * SR() : 0.9 + 1.3 * SR();
+                    const u = (ph + t * sp) % 1, x = W * ((x0 + Math.sin(t * 0.4 + i) * 0.012 + u * 0.04) % 1), y = H * (u * 1.1 - 0.05);
+                    if (near) { const g = b.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rgba('bone', 0.22 * kIn)); g.addColorStop(1, rgba('bone', 0)); b.fillStyle = g; } else b.fillStyle = rgba('bone', 0.6 * kIn);
+                    b.beginPath(); b.arc(x, y, r, 0, Math.PI * 2); b.fill();
+                }
                 // 四角细括号
                 a.strokeStyle = rgba('bone', 0.35); a.lineWidth = 1.2;
                 [[0.02, 0.06, 1, 1], [0.98, 0.06, -1, 1], [0.02, 0.96, 1, -1], [0.98, 0.96, -1, -1]].forEach(([u, v, sx, sy]) => {
