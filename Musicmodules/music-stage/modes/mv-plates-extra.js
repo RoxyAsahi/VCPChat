@@ -135,8 +135,9 @@ void main() {
                 a.font = font('serif', size, 400, 'italic');
                 a.fillStyle = rgba('bone', (echo ? 0.6 : 0.75) * (line && !echo ? prog(t, line.startTime - 0.3, line.startTime + 0.3) : 1) * (1 - collapse));
                 a.fillText(q, W / 2, cy + amp * 1.6 - 22);
+                const off = Math.max(crt, prog(collapse, 0.6, 1)); // 原版线一收平，屏幕框和网格就先黑掉，只剩那条亮线
+                if (off > 0) { a.fillStyle = `rgba(0,0,0,${0.85 * off})`; a.fillRect(0, 0, W, H); }
                 if (crt > 0) {
-                    a.fillStyle = `rgba(0,0,0,${0.8 * crt})`; a.fillRect(0, 0, W, H);
                     const r = 10 + 50 * crt, g = b.createRadialGradient(W / 2, cy, 0, W / 2, cy, r); g.addColorStop(0, `rgba(255,255,255,${crt})`); g.addColorStop(0.25, `rgba(200,240,255,${0.6 * crt})`); g.addColorStop(1, 'rgba(120,200,255,0)');
                     b.fillStyle = g; b.fillRect(W / 2 - r, cy - r, r * 2, r * 2);
                 }
