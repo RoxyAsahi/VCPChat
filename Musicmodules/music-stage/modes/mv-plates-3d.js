@@ -250,7 +250,7 @@ void main() {
     float vis = mix(1.0 - hole, 1.0, front);
     col += mix(warm, hot, clamp(dk - 0.6, 0.0, 1.0)) * dk * vis * (1.1 + uPulse * 0.6);
     // 外圈暖光
-    col += warm * 0.06 * exp(-r * r * 0.35);
+    col += warm * 0.06 * exp(-r * r * 0.35) * (1.0 - hole);
     gl_FragColor = vec4(col, 1.0);
 }`, { uT: { value: 0 }, uC: { value: new T.Vector2() }, uR: { value: 300 }, uTilt: { value: 0 }, uPulse: { value: 0 } });
 
