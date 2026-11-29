@@ -361,7 +361,8 @@ void main() {
                 const art = fig.art;
                 let headX = W * 0.25, headY = H * 0.2;
                 if (art) {
-                    const h = H * (0.74 + 0.03 * prog(lt, 0, 14, ease.inOutSine)), w = Math.min(W * 0.42, h * art.w / art.h);
+                    // 按原图比例缩放（只等比缩小，绝不单独压宽度，否则宽屏下人物会被横向压扁）
+                    const sc = Math.min(H * (0.74 + 0.03 * prog(lt, 0, 14, ease.inOutSine)) / art.h, W * 0.56 / art.w), h = art.h * sc, w = art.w * sc;
                     const x = W * 0.25 - w / 2, y = H * 0.97 - h + (1 - kIn) * 24;
                     P.util.drawCel(a, b, art, x, y, w, h, { glow: 0.95, tint: '#ffe0ee', alpha: kIn });
                     headX = x + w * 0.66; headY = y + H * 0.01;

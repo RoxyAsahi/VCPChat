@@ -691,7 +691,7 @@ void main() {
                     }
                     const bf = figure(ctx, eng, 'bustSide', 'bust', BUST).art;
                     if (bf) {
-                        const h = H * 0.78, w = Math.min(W * 0.4, h * bf.w / bf.h);
+                        const sc = Math.min(H * 0.78 / bf.h, W * 0.5 / bf.w), h = bf.h * sc, w = bf.w * sc; // 等比缩放，不单独压宽
                         const rise = prog(f.lt, 0, 1.4, ease.outCubic);
                         drawCel(a, b, bf, W * 0.97 - w, H - h + (1 - rise) * 30, w, h, { glow: 0.75, alpha: rise });
                         // 一道青色彗星从人物头顶划过
