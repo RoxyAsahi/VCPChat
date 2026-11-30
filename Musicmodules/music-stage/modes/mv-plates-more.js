@@ -521,7 +521,7 @@ void main() {
         float g = sin(p.y * 9.0 + warp * 5.0) * 0.5 + 0.5;
         float fine = n2(vec2(p.x * 0.6, p.y * 60.0 + warp * 8.0));
         // 原版桌面是偏红的橙木（经 gamma 后绿蓝会被抬，所以线性里压得很低）
-        vec3 a = vec3(0.24, 0.026, 0.004), b = vec3(0.46, 0.07, 0.014);
+        vec3 a = vec3(0.28, 0.04, 0.014), b = vec3(0.5, 0.095, 0.034); // 原版木色偏红褐、不那么黑
         vec3 col = mix(a, b, g * 0.7 + fine * 0.3);
         col *= 0.75 + 0.35 * n2(p * 0.3);
         float sheen = pow(max(0.0, 1.0 - abs(p.x * 0.12 - 0.15) - abs(p.y + 1.0) * 0.15), 4.0);
@@ -541,7 +541,7 @@ void main() {
                 transparent: true, side: T.DoubleSide,
                 uniforms: { uMap: { value: tex }, uCurl: { value: 0 }, uLight: { value: 1 }, uWave: { value: 0 }, uT: { value: 0 } },
                 vertexShader: 'uniform float uCurl; uniform float uWave; uniform float uT; varying vec2 vUv; varying float vS; void main() { vUv = uv; vec3 p = position; float c = uCurl * (pow(abs(p.x) / 1.5, 2.0) * 0.35 + (sin(p.y * 1.3) + 1.0) * 0.06) + uWave * (sin(p.y * 2.1 - uT * 5.0) * 0.2 + sin(p.x * 1.7 + uT * 3.3) * 0.12); p.z += c; vS = c; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
-                fragmentShader: 'uniform sampler2D uMap; uniform float uLight; varying vec2 vUv; varying float vS; void main() { vec4 c = texture2D(uMap, vUv); c.rgb *= uLight * (0.92 + vS * 0.4); gl_FragColor = c; }'
+                fragmentShader: 'uniform sampler2D uMap; uniform float uLight; varying vec2 vUv; varying float vS; void main() { vec4 c = texture2D(uMap, vUv); c.rgb *= uLight * (0.92 + vS * 0.4) * vec3(1.0, 0.94, 0.93); gl_FragColor = c; }'
             });
             const paper = new T.Mesh(new T.PlaneGeometry(3, 4.2, 24, 24), paperMat);
             scene.add(paper);
