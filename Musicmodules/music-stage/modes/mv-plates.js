@@ -670,7 +670,7 @@ void main() {
     col += uWashCol * uWash * (0.4 + 0.6 * vUv.y);
     // 灰底版（原版 BO / VOYAGE 那种雾灰）
     vec2 dd = vUv - vec2(0.5, 0.6);
-    vec3 gc = vec3(0.07, 0.07, 0.075) * (1.0 - dot(dd, dd) * 1.2) + fbm(px * 0.004 + uT * 0.02) * 0.02;
+    vec3 gc = vec3(0.17, 0.17, 0.175) * (1.0 - dot(dd, dd) * 1.2) + fbm(px * 0.004 + uT * 0.02) * 0.03; // 原版这一闪是中灰（取样约 102/255），不是深灰
     if (uGrey > 0.0) { // 灰底里慢慢往上飘的失焦尘点
         vec2 q = px / 150.0 + vec2(0.0, uT * 0.12); vec2 ci = floor(q); vec2 o = vec2(hash12(ci), hash12(ci + 7.1));
         float dd2 = length(fract(q) - 0.2 - o * 0.6), sz = 0.05 + 0.1 * hash12(ci + 3.3);
@@ -751,7 +751,7 @@ void main() {
                         // 唱完以后还要撑几秒：两排字慢慢往前推，不定格（原版 VOYAGE 填满就切，这里句尾长就靠推镜撑住）
                         const push = 1 + 0.07 * prog(t, line.endTime, f.entry.end, ease.inOutSine);
                         a.save(); a.translate(W / 2, H * 0.44); a.scale(push, push); a.translate(-W / 2, -H * 0.44);
-                        rs.forEach((r, i) => typeWords(a, r, t, W / 2, y0 + i * size * gapK, pink && pinkK > 0.5 ? { size, align: 'center', fill: i ? 'rgba(255,250,252,1)' : 'rgba(78,22,40,1)', outline: i ? 'rgba(255,250,252,0.5)' : 'rgba(78,22,40,0.32)', upper } : { size, align: 'center', fill: rgba(i ? 'pink' : 'bone', 1), outline: i ? 'rgba(255,90,155,0.3)' : 'rgba(235,232,240,0.28)', upper }));
+                        rs.forEach((r, i) => typeWords(a, r, t, W / 2, y0 + i * size * gapK, pink && pinkK > 0.5 ? { size, align: 'center', fill: i ? 'rgba(255,250,252,1)' : 'rgba(78,22,40,1)', outline: i ? 'rgba(255,250,252,0.5)' : 'rgba(78,22,40,0.32)', upper } : { size, align: 'center', fill: rgba(i ? 'pink' : 'bone', 1), outline: i ? 'rgba(255,90,155,0.3)' : 'rgba(240,238,244,0.5)', upper }));
                         a.restore();
                         // 一颗粉色小光点在左上慢慢游
                         const px = W * (0.28 + 0.04 * Math.sin(t * 0.4)), py = H * (0.2 + 0.03 * Math.cos(t * 0.5));
