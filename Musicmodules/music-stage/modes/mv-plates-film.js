@@ -137,9 +137,10 @@ void main() {
                 camera.setViewOffset(W, H, -W * 0.04, 0, W, H);
                 camera.updateProjectionMatrix();
                 // 从下往上仰看一座斜着的胶片塔，镜头慢慢往上爬
-                const climb = f.p * 1.2;
-                camera.position.set(-2.2 + Math.sin(t * 0.12) * 0.3, -2.6 + climb, 7.2);
-                camera.lookAt(0.6, 0.6 + climb, -1);
+                // 原版这一镜几乎正对着卡面（只轻轻歪一点），一格卡占半屏宽，字和插画都看得清；镜头沿塔慢慢往上爬一点
+                const climb = f.p * 0.35;
+                camera.position.set(0.95 + Math.sin(t * 0.12) * 0.1, -1.0 + climb, 7.6);
+                camera.lookAt(0.75, 0.35 + climb, 0);
                 const shot = f.shot.length ? f.shot : (f.line ? [f.line] : []);
                 let cur = 0;
                 shot.forEach((l, i) => { if (t >= l.startTime - 0.35) cur = i; });
@@ -168,8 +169,8 @@ void main() {
                     const slot = i - 1 + (1 - switchK);
                     // 切进来时整座胶片塔已经在画面里（原版一刀切进来就是满屏斜卡），只留一点点往前落定
                     const enter = 0.88 + 0.12 * prog(lt, 0, 0.35 + i * 0.05, ease.outCubic);
-                    card.mesh.position.set(0.4 + slot * 0.55, slot * 1.95, -slot * 0.5);
-                    card.mesh.rotation.set(-0.55, 0.32, 0.12);
+                    card.mesh.position.set(0.4 - slot * 0.32, slot * 2.0, -slot * 0.3);
+                    card.mesh.rotation.set(-0.3, 0.12, 0.2);
                     card.mesh.scale.setScalar(Math.max(0.01, enter));
                     card.mesh.updateMatrixWorld();
                     all.push(cornersOf(card.mesh));
