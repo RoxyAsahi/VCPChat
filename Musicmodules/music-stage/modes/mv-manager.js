@@ -165,6 +165,31 @@
         let timeline = null;
         let timelineKey = null;
         let timelineLines = null;
+        // 整首歌的起音点：本机文件读出来离线解码一次，算好后重排时间轴，让切镜落在拍子上（读不到就照歌词时间切）
+        const beats = { path: null, onsets: null };
+        const loadOnsets = (track) => {
+            const path = String(track?.path || '');
+            if (!path || beats.path === path) return;
+            beats.path = path; beats.onsets = null;
+            const api = global.utilityAPI || global.electronAPI;
+            const Offline = global.OfflineAudioContext || global.webkitOfflineAudioContext;
+            if (!api?.readMusicAudioFile || !Offline || !D.onsetsOf) return;
+            Promise.resolve(api.readMusicAudioFile({ path })).then((res) => {
+                if (beats.path !== path || !res?.ok || !res.data) return null;
+                const bytes = res.data instanceof ArrayBuffer ? res.data : res.data.buffer.slice(res.data.byteOffset, res.data.byteOffset + res.data.byteLength);
+                return new Offline(1, 1, 22050).decodeAudioData(bytes);
+            }).then((audio) => {
+                if (!audio || beats.path !== path) return;
+                setTimeout(() => {
+                    if (beats.path !== path) return;
+                    const a = audio.getChannelData(0), b = audio.numberOfChannels > 1 ? audio.getChannelData(1) : null;
+                    const mono = b ? a.map((v, i) => (v + b[i]) * 0.5) : a;
+                    beats.onsets = D.onsetsOf(mono, audio.sampleRate);
+                    stats.onsets = beats.onsets.length;
+                    timeline = null; redraw();
+                }, 0);
+            }).catch(() => { /* 解不开（APE、DSD 等）就照歌词时间切 */ });
+        };
         let fontsReady = false;
         let fontLines = null;
         const stats = { draws: 0, plate: '', entries: 0, errors: 0 };
@@ -226,7 +251,8 @@
             if (timeline && timelineKey === key && timelineLines === frame.lines) return timeline;
             timelineKey = key;
             timelineLines = frame.lines;
-            timeline = D.build(frame.lines, frame.duration || track.duration, track.title || track.path || '', Scripts.find(track), spec.style);
+            loadOnsets(track);
+            timeline = D.build(frame.lines, frame.duration || track.duration, track.title || track.path || '', Scripts.find(track), spec.style, beats.path === (track.path || null) ? beats.onsets : null);
             stats.entries = timeline.entries.length;
             return timeline;
         };

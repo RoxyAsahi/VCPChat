@@ -171,3 +171,33 @@ test('the poster stage cuts the same song with its own plates only', () => {
     assert.ok(mv.every(x => !x.plate.startsWith('poster')), 'mv keeps its own plates');
     assert.ok(mv.some(x => x.plate === 'paper'), 'paper belongs to mv');
 });
+
+test('onsets found in a click track land on the clicks, and cuts snap to the nearest strong one', () => {
+    const D = loadDirector();
+    const sr = 22050, secs = 220, x = new Float32Array(sr * secs);
+    // 120 BPM 的鼓点：每拍一个衰减的噪声脉冲，底下垫一层很轻的持续音
+    let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 - 0.5; };
+    for (let i = 0; i < x.length; i += 1) x[i] = Math.sin(i * 0.05) * 0.02;
+    const beat = 0.5, beats = [];
+    for (let t = 0.25; t < secs - 1; t += beat) {
+        beats.push(t);
+        const s0 = Math.round(t * sr);
+        for (let k = 0; k < sr * 0.08; k += 1) x[s0 + k] += rnd() * 0.8 * Math.exp(-k / (sr * 0.015));
+    }
+    const on = D.onsetsOf(x, sr);
+    assert.ok(on.length > beats.length * 0.9, `found ${on.length} of ${beats.length}`);
+    const near = on.filter(o => beats.some(b => Math.abs(o.t - b) < 0.03)).length;
+    assert.ok(near / on.length > 0.95, 'onsets sit on the clicks');
+    const plain = D.build(song(), 215, 'x').entries;
+    const snapped = D.build(song(), 215, 'x', null, 'mv', on).entries;
+    assert.equal(snapped.length, plain.length);
+    snapped.forEach((e, i) => {
+        if (!i) return;
+        assert.ok(Math.abs(e.start - plain[i].start) <= 0.3 + 1e-6, 'moves at most 0.3 s');
+        assert.equal(snapped[i - 1].end, e.start, 'shots still butt together');
+        if (e.snapped) assert.ok(beats.some(b => Math.abs(e.start - b) < 0.03), `cut ${e.start.toFixed(3)} on a beat`);
+    });
+    const n = snapped.filter(e => e.snapped).length;
+    assert.ok(n > plain.length * 0.6, `most cuts snap (${n} of ${plain.length})`);
+    assert.deepEqual(snapped.map(e => e.plate), plain.map(e => e.plate), 'same shots, only the cut moves');
+});

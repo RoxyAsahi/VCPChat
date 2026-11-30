@@ -112,7 +112,7 @@
         return { sections, idx, duration };
     };
 
-    const build = (lines, duration, seed = '', script = null, styleId = 'mv') => {
+    const build = (lines, duration, seed = '', script = null, styleId = 'mv', onsets = null) => {
         const POOLS = STYLES[styleId] || STYLES.mv;
         const INTRO = POOLS.intro[0], OUTRO = POOLS.outro[0];
         lines = Array.isArray(lines) ? lines : [];
@@ -259,6 +259,7 @@
 
         // 首尾相接，不留缝
         for (let i = 1; i < entries.length; i += 1) entries[i].start = entries[i - 1].end;
+        snapToOnsets(entries, onsets);
         if (entries.length) { entries[0].start = 0; entries[entries.length - 1].end = Math.max(entries[entries.length - 1].end, duration); }
         entries.forEach((e, i) => { e.index = i; Object.freeze(e.lines); Object.freeze(e); });
 
@@ -326,5 +327,48 @@
         });
     };
 
-    global.MusicStageMvDirector = Object.freeze({ build, sectionsOf, PLATES, POOLS, STYLES, platesOf, CUT_TYPES });
+    // 整首歌的起音点（离线从 PCM 算）：每帧的对数能量差（全频 + 一阶差分近似高频），半波整流后按局部均值挑峰。
+    // samples 是单声道 Float32Array；返回 [{ t, s }]，s 归一到 0..1
+    const onsetsOf = (samples, sampleRate) => {
+        const hop = Math.max(64, Math.round(sampleRate * 0.0116)), n = Math.floor(samples.length / hop);
+        if (n < 8) return [];
+        const flux = new Float32Array(n);
+        let pe = 0, ph = 0, prev = 0;
+        for (let f = 0; f < n; f += 1) {
+            let e = 0, h = 0;
+            for (let i = f * hop, end = i + hop; i < end; i += 1) { const x = samples[i], d = x - prev; prev = x; e += x * x; h += d * d; }
+            e = Math.log(1e-6 + e / hop); h = Math.log(1e-6 + h / hop);
+            if (f) flux[f] = Math.max(0, e - pe) + Math.max(0, h - ph);
+            pe = e; ph = h;
+        }
+        const W = Math.round(0.75 / (hop / sampleRate)), out = [];
+        let max = 0;
+        for (let f = 2; f < n - 2; f += 1) {
+            const v = flux[f];
+            if (v <= 0 || v < flux[f - 1] || v < flux[f + 1] || v < flux[f - 2] || v < flux[f + 2]) continue;
+            let sum = 0, c = 0;
+            for (let k = Math.max(0, f - W); k < Math.min(n, f + W); k += 1) { sum += flux[k]; c += 1; }
+            if (v > (sum / c) * 1.8 + 0.05) { out.push({ t: f * hop / sampleRate, s: v }); if (v > max) max = v; }
+        }
+        out.forEach((o) => { o.s = max ? o.s / max : 0; });
+        return out;
+    };
+
+    // 切镜点吸到附近最响的起音上（原版每一刀都落在拍子上）：往前最多 0.3 秒、往后最多 0.12 秒，镜头不短于 1 秒
+    const snapToOnsets = (entries, onsets) => {
+        if (!Array.isArray(onsets) || !onsets.length) return;
+        for (let i = 1; i < entries.length; i += 1) {
+            const b = entries[i].start, lo = Math.max(entries[i - 1].start + 1, b - 0.3), hi = Math.min(entries[i].end - 1, b + 0.12);
+            let best = null, score = 0.12;
+            for (const o of onsets) {
+                if (o.t < lo) continue;
+                if (o.t > hi) break;
+                const sc = o.s * (1 - Math.abs(o.t - b) / 0.45);
+                if (sc > score) { score = sc; best = o.t; }
+            }
+            if (best !== null) { entries[i].start = best; entries[i - 1].end = best; entries[i].snapped = true; }
+        }
+    };
+
+    global.MusicStageMvDirector = Object.freeze({ build, sectionsOf, PLATES, POOLS, STYLES, platesOf, CUT_TYPES, onsetsOf });
 })(window);
