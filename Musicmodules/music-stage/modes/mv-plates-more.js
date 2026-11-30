@@ -184,11 +184,11 @@ void main() {
     vec2 px = fragPx();
     vec2 res = uRes / uScale;
     float fib = fbm(px * 0.03) * 0.6 + fbm(px * 0.2) * 0.4;
-    vec3 col = vec3(0.93, 0.91, 0.87) * (0.95 + 0.06 * fib);
+    vec3 col = vec3(0.95, 0.9, 0.79) * (0.95 + 0.06 * fib); // 偏奶油黄的纸（原版笔记本页是暖米色，不是灰）
     vec2 g = 16.0 - abs(mod(px, 32.0) - 16.0);
     // 方格本：淡蓝细格，每五格一道稍深的
     vec2 g5 = 80.0 - abs(mod(px, 160.0) - 80.0);
-    col -= vec3(0.07, 0.045, 0.01) * pxLine(min(g.x, g.y), 0.7) + vec3(0.05, 0.03, 0.0) * pxLine(min(g5.x, g5.y), 0.8);
+    col -= vec3(0.1, 0.075, 0.03) * pxLine(min(g.x, g.y), 0.7) + vec3(0.07, 0.05, 0.015) * pxLine(min(g5.x, g5.y), 0.8);
     // 左边红色页边线
     col = mix(col, vec3(0.86, 0.45, 0.52), pxLine(abs(px.x - res.x * 0.075), 0.8) * 0.75);
     vec2 d = vUv - 0.5;
