@@ -52,7 +52,7 @@
         geo.setAttribute('position', new T.BufferAttribute(new Float32Array(verts), 3));
         const mat = new T.ShaderMaterial({
             transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-            uniforms: { uT: { value: 0 }, uA: { value: new T.Vector3(...linear('#5cc4d6')) }, uB: { value: new T.Vector3(...linear('#efe8dc')) }, uScroll: { value: 0 }, uPulse: { value: 0 } },
+            uniforms: { uT: { value: 0 }, uA: { value: new T.Vector3(...linear('#8ea6b8')) }, uB: { value: new T.Vector3(...linear('#e6e4e2')) }, uScroll: { value: 0 }, uPulse: { value: 0 } },
             vertexShader: `
 uniform float uScroll; varying float vZ; varying float vRing;
 void main() {
