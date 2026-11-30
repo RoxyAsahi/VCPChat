@@ -603,7 +603,26 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                     const sc = Math.max(W / img.width, H / img.height) * (1.08 + 0.05 * k);
                     const w = img.width * sc, h = img.height * sc;
                     const ox = (W - w) * (0.15 + 0.7 * k), oy = H - h;
-                    a.drawImage(img, ox, oy, w, h);
+                    // 原版的城更暗更沉：楼体压成深藏青、反差拉开，只有窗灯是亮的（压暗版和窗灯光晕各烤一次）
+                    if (!city.graded) {
+                        const cw = Math.min(1920, img.width), ch = Math.round(cw * img.height / img.width);
+                        const g0 = document.createElement('canvas'); g0.width = cw; g0.height = ch;
+                        const gg = g0.getContext('2d', { willReadFrequently: true });
+                        gg.filter = 'brightness(0.6) contrast(1.25) saturate(1.12)'; gg.drawImage(img, 0, 0, cw, ch); gg.filter = 'none';
+                        const src = document.createElement('canvas'); src.width = cw; src.height = ch;
+                        const sg = src.getContext('2d', { willReadFrequently: true }); sg.drawImage(img, 0, 0, cw, ch);
+                        const id = sg.getImageData(0, 0, cw, ch), d = id.data;
+                        for (let i = 0; i < d.length; i += 4) { // 只留暖色亮窗
+                            const r = d[i], gr = d[i + 1], bl = d[i + 2], warm = r > 170 && gr > 120 && r - bl > 60;
+                            if (!warm) d[i + 3] = 0;
+                        }
+                        sg.putImageData(id, 0, 0);
+                        const li = document.createElement('canvas'); li.width = cw; li.height = ch;
+                        const lg = li.getContext('2d'); lg.filter = 'blur(5px)'; lg.drawImage(src, 0, 0); lg.filter = 'none'; lg.drawImage(src, 0, 0);
+                        city.graded = g0; city.lights = li;
+                    }
+                    a.drawImage(city.graded, ox, oy, w, h);
+                    b.save(); b.globalAlpha = 0.5 + 0.08 * Math.sin(t * 0.9); b.drawImage(city.lights, ox, oy, w, h); b.restore();
                     // 天文台望远镜口打出一道很淡的光束，慢慢扫过夜空
                     const tx = ox + w * 0.6626, ty = oy + h * 0.714, an = -0.85 + Math.sin(t * 0.25) * 0.18, L = W * 0.9, sp = 0.05;
                     const gb = b.createLinearGradient(tx, ty, tx + Math.cos(an) * L, ty + Math.sin(an) * L);
@@ -611,7 +630,7 @@ void main() { gl_FragColor = vec4(0.01, 0.014, 0.04, 1.0); }`, {});
                     b.fillStyle = gb; b.beginPath(); b.moveTo(tx, ty);
                     b.lineTo(tx + Math.cos(an - sp) * L, ty + Math.sin(an - sp) * L); b.lineTo(tx + Math.cos(an + sp) * L, ty + Math.sin(an + sp) * L); b.fill();
                     // 压暗一层夜色，让窗灯更突出
-                    a.fillStyle = 'rgba(4,8,30,0.32)'; a.fillRect(0, 0, W, H);
+                    a.fillStyle = 'rgba(4,8,30,0.16)'; a.fillRect(0, 0, W, H);
                     // 后半镜：一颗粉色的星从天文台后面慢慢升起来，身后拖一道淡淡的光痕
                     const rs = prog(lt, Math.max(4, f.entry.end - f.entry.start) * 0.62, Math.max(4, f.entry.end - f.entry.start), ease.outCubic);
                     if (rs > 0) {
