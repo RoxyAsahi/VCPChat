@@ -301,13 +301,21 @@ void main() {
                                 };
                                 handSprite = { key, im, line: mk('brightness(0) invert(1)', true, true), soft: mk('brightness(0) invert(1) blur(2px)', false, false) };
                                 handSprite.fill = handFill(handSprite.line);
+                                // 手心的两层柔光也先烤好（每帧现做 blur 滤镜一帧要二三十毫秒）
+                                const soften = (src, px) => {
+                                    if (!src) return null;
+                                    const c = document.createElement('canvas'); c.width = src.width; c.height = src.height;
+                                    const g = c.getContext('2d'); g.filter = `blur(${(px * sc).toFixed(2)}px)`; g.drawImage(src, 0, 0, c.width, c.height);
+                                    return c;
+                                };
+                                handSprite.fillSoft = soften(handSprite.fill, 3.5); handSprite.fillGlow = soften(handSprite.fill, 10);
                             }
                             // 手心整块慢慢亮成白（原版那只手是被光填满的，不只是线稿）
                             const lit = prog(lt, 0.3, 1.6, ease.inOutSine);
                             if (handSprite.fill && lit > 0) {
-                                a.save(); a.globalAlpha = al * lit * 0.78; a.filter = 'blur(3.5px)'; a.drawImage(handSprite.fill, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); a.filter = 'none';
+                                a.save(); a.globalAlpha = al * lit * 0.78; a.drawImage(handSprite.fillSoft, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2);
                                 a.globalAlpha = al * lit * 0.45; a.drawImage(im, cx0, cy0, cw * cut, ch, hx, hy, sw, hh); a.restore(); // 手里的指节线淡淡留着
-                                b.save(); b.globalAlpha = al * lit * 0.35; b.filter = 'blur(10px)'; b.drawImage(handSprite.fill, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); b.restore();
+                                b.save(); b.globalAlpha = al * lit * 0.35; b.drawImage(handSprite.fillGlow, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); b.restore();
                             }
                             a.save(); a.globalAlpha = al; a.drawImage(handSprite.line, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); a.restore();
                             b.save(); b.globalAlpha = al * 0.8; b.drawImage(handSprite.soft, hx - pad, hy - pad, sw + pad * 2, hh + pad * 2); b.restore();
