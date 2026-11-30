@@ -495,7 +495,7 @@ void main() {
                     // 唱词时：暗色人影 + 青色描线，手边一团暖金光（原版雪夜那一镜的画法）
                     const push = prog(lt, 0, Math.max(6, dur), ease.inOutSine);
                     // 底下压着播放条，人整个放在播放条上方（不让下半身被挡）
-                    const h = H * ((cat ? 0.46 : 0.6) + 0.04 * push), w = h * art.w / art.h; // 猫耳顶要低于上方两排字和译文（窄窗口里会撞）
+                    const h = H * ((cat ? 0.41 : 0.6) + (cat ? 0.03 : 0.04) * push), w = h * art.w / art.h; // 猫耳顶要低于上方两排字和译文（窄窗口里会撞）
                     const x = W * 0.5 - w / 2, y = H * 0.835 - h + (1 - prog(lt, 0, 1.6, ease.outCubic)) * 30;
                     const al = prog(lt, 0, 1.2);
                     const gx = x + w * (cat ? 0.3 : 0.6), gy = y + h * (cat ? 0.72 : 0.6), gr = h * (0.42 + 0.06 * Math.sin(t * 1.7) + 0.08 * f.audio.impact);
@@ -538,8 +538,9 @@ void main() {
                     for (let i = 1; i < big.length; i += 1) { acc += ws[i - 1]; if (acc >= tot / 2) { cut = i; break; } }
                     const rows = [big.slice(0, cut), big.slice(cut)].filter(r => r.length);
                     // 字整块收在人物头顶上方（宽屏下也不压到头），翻译紧跟在字下面、不落到播放条里
-                    const size = P.util.rowsFit(a, rows, W * 0.62, H * 0.075, 'display', upper);
-                    const y0 = H * 0.115;
+                    // 原版这里的字很大（BEAUTIFUL 占半屏宽）；人物收小一点给字让位，字高按人物头顶留出的空算，译文永远不压到猫耳
+                    const headTop = H * (0.835 - (cat ? 0.44 : 0.64)), y0 = H * 0.115;
+                    const size = Math.min(P.util.rowsFit(a, rows, W * 0.62, H * 0.095, 'display', upper), (headTop - y0 - 40) / (rows.length + 0.35));
                     if (pre) { a.font = font('serif', 26, 400, 'italic'); a.fillStyle = rgba('bone', 0.85); a.textAlign = 'center'; a.fillText(fitStr(a, pre, W * 0.6), W / 2, y0); a.textAlign = 'left'; }
                     const cols = ['bone', 'gold'];
                     rows.forEach((r, i) => {
